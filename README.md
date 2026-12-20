@@ -51,6 +51,7 @@ granted by Share's own registry entry for the app, not by this file alone.
 
 ## Publishing
 
-`.github/workflows/pages.yml` builds `dist/` and publishes it to GitHub
-Pages on every push to `main`. Pages has to be turned on once in the
-repository's settings, with "GitHub Actions" as the source.
+`.github/workflows/pages.yml` builds `dist/` and pushes it to the root of
+the `gh-pages` branch on every push to `main`. Pages has to be turned on
+once in the repository's settings: "Deploy from a branch", `gh-pages`,
+`/ (root)`. The branch appears after the first run on `main`.
