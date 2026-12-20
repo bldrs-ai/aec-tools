@@ -1,0 +1,87 @@
+{
+  "_note": "All lengths in inches. Values marked ASSUMED are placeholders until measured on site.",
+  "rail": {
+    "height_on_rake": 34.0,
+    "height_on_level": 36.0,
+    "width": 3.5,
+    "depth": 2.0,
+    "crown_width": 1.25,
+    "shoulder_drop": 0.5,
+    "under_bevel": 0.375,
+    "bottom_flat_width": 2.25,
+    "_assumed": "MEASURED: width 3.5 (10 outside - 6.5 centres), depth 2. Bevel dims still ASSUMED."
+  },
+  "spindle": {
+    "per_tread": 2,
+    "section": 1.25,
+    "level_spacing_on_centre": 4.5,
+    "tenon_top": 0.75,
+    "tenon_bottom": 0.75,
+    "_assumed": "section, spacing, tenons ASSUMED; modelled as square stock (turned spindles cut from the same blanks)"
+  },
+  "newel": {
+    "section": 3.5,
+    "above_rail": 4.0,
+    "_assumed": "ASSUMED"
+  },
+  "flights": [
+    {
+      "name": "basement",
+      "risers": 19,
+      "rise": 7.5,
+      "run": 10.0,
+      "stair_width": 30.0,
+      "landing": null,
+      "_assumed": "ALL ASSUMED: not yet counted; no level guard assumed"
+    },
+    {
+      "name": "floor 1 to 2",
+      "risers": 19,
+      "rise": 7.5,
+      "run": 10.0,
+      "stair_width": 30.0,
+      "landing": {
+        "corner_span_spindles": 4,
+        "horizontal_span_spindles": 19
+      },
+      "_assumed": "risers=19, width~30, spindle counts from the walk-through (horizontal span was 18 or 19); rise/run ASSUMED; layout assumed: corner span turns 90 deg, horizontal span runs back along the well"
+    },
+    {
+      "name": "floor 2 to 3",
+      "risers": 19,
+      "rise": 7.5,
+      "run": 10.0,
+      "stair_width": 30.0,
+      "landing": {
+        "corner_span_spindles": 4,
+        "horizontal_span_spindles": 19
+      },
+      "_assumed": "ALL ASSUMED: copied from floor 1 to 2"
+    },
+    {
+      "name": "floor 3 to roof",
+      "risers": 19,
+      "rise": 7.75,
+      "run": 9.75,
+      "stair_width": 36.75,
+      "landing": null,
+      "_assumed": "MEASURED: rise 7-3/4 (first step 8, not modelled here), run 9-3/4, width 36-3/4, tread 1 thick, spindle centres 35 from the wall and 3-1/2 / 7-5/8 along the tread. Riser count ASSUMED 19; no level guard assumed."
+    }
+  ],
+  "wreath": {
+    "level_rail_height": 32.0,
+    "rake_rail_height": 34.0,
+    "rise": 7.75,
+    "run": 9.75,
+    "turn1_deg": 90,
+    "turn2_deg": 90,
+    "corner_span": 6.5,
+    "plan_radius": 3.25,
+    "ease_length": "auto",
+    "join_before_riser": 1.25,
+    "spindles": 2,
+    "station_step": 2.0,
+    "_assumed": "MEASURED: level rail top 32; new rake rail 34 (READ AS above the nosing line: matches the 33 / 37-1/2 spindles; '34 at the back of the step' would not); turn is 3 inside, 6-1/2 centres, 10 outside => half circle, 3-1/4 centreline radius; typical rise 7-3/4, first rise 8 (first_rise), run 9-3/4. join_before_riser 1.25 = 6-1/4 floor mark minus 5 outside radius. ease_length: 'auto' or inches.",
+    "first_rise": 8.0
+  }
+}
