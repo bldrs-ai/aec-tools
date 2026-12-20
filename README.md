@@ -54,4 +54,10 @@ granted by Share's own registry entry for the app, not by this file alone.
 `.github/workflows/pages.yml` builds `dist/` and pushes it to the root of
 the `gh-pages` branch on every push to `main`. Pages has to be turned on
 once in the repository's settings: "Deploy from a branch", `gh-pages`,
-`/ (root)`. The branch appears after the first run on `main`.
+`/ (root)`. The branch appears after the first run of either workflow.
+
+`.github/workflows/pr-preview.yml` builds each pull request and serves it
+at `https://bldrs-ai.github.io/aec-tools/pr-preview/pr-<number>/`, with
+the link in a comment on the pull request. A preview page runs on its own
+there; to try it inside Bldrs Share, point a local Share's registry entry
+at the preview URL.

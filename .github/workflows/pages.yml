@@ -1,6 +1,7 @@
 # Builds dist/ and pushes it to the root of the `gh-pages` branch, which
 # GitHub Pages serves ("Deploy from a branch", gh-pages, / (root)). Bldrs
-# Share loads the apps from there.
+# Share loads the apps from there. PR previews live under pr-preview/ on the
+# same branch (pr-preview.yml).
 name: Pages
 on:
   push:
@@ -22,18 +23,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run test
       - run: bun run build
-      # The branch holds only the built site, as one commit replaced on each
-      # publish, so build output never piles up in history. `.nojekyll` stops
-      # Pages from running Jekyll over it.
-      - name: Publish dist/ to gh-pages
-        run: |
-          cd dist
-          touch .nojekyll
-          git init -q -b gh-pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Publish ${GITHUB_SHA}"
-          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      # `clean` removes what an earlier publish left behind; pr-preview/ is
+      # excluded because pr-preview.yml keeps open PRs' previews there. The
+      # action adds .nojekyll, so Pages serves the files as they are.
+      - uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: dist
+          clean: true
+          clean-exclude: pr-preview/
