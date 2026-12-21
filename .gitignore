@@ -1,0 +1,6 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+apps/*/cad/out/
+__pycache__/

@@ -1,0 +1,36 @@
+# Per-PR preview of the built toolbench on GitHub Pages. Builds dist/ as the
+# main publish does and puts it at gh-pages:pr-preview/pr-<number>/, posts a
+# sticky comment with the link, and removes the preview when the PR closes.
+# Preview URL shape: https://bldrs-ai.github.io/aec-tools/pr-preview/pr-<n>/
+# Needs Pages serving the gh-pages branch (see pages.yml). A PR from a fork
+# gets no preview: its token cannot write to the branch.
+name: PR preview
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: pr-preview-${{ github.event.number }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        if: github.event.action != 'closed'
+        with:
+          bun-version: 1.4.4
+      - if: github.event.action != 'closed'
+        run: bun install --frozen-lockfile
+      - if: github.event.action != 'closed'
+        run: bun run build
+      # Deploys on open and push, removes on close (the action's `auto`).
+      - uses: rossjrw/pr-preview-action@v1
+        with:
+          source-dir: dist
+          preview-branch: gh-pages
+          umbrella-dir: pr-preview

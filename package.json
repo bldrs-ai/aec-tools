@@ -1,0 +1,15 @@
+{
+  "name": "aec-tools",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0",
+  "scripts": {
+    "build": "bun tools/build.mjs",
+    "test": "bun test apps",
+    "serve": "bun tools/build.mjs && bun tools/serve.mjs",
+    "test-e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}
