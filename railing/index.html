@@ -24,6 +24,12 @@
     .scroll { overflow-x: auto; }
     table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; }
     th, td { text-align: right; padding: 2px 8px; border-bottom: 1px solid var(--line); }
+    /* On a phone all seven columns fit without sideways scrolling: on site the
+       pitch and heading are read as often as the positions. */
+    @media (max-width: 480px) {
+      table { width: 100%; font-size: 12px; }
+      th, td { padding: 2px 3px; }
+    }
   </style>
 </head>
 <body>
