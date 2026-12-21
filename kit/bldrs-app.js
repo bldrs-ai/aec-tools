@@ -32,6 +32,9 @@ const stateListeners = new Set()
 // The state to start from: the host's, or this page's own hash when it runs
 // by itself. null until one is known.
 let startState = null
+// A state set on a framed page before its host connected: kept, and sent as
+// the host connects. null for none.
+let unsentState = null
 
 
 /** @return {string|null} the user's own choice for this app, if any */
@@ -175,6 +178,10 @@ export function setState(state) {
     port.postMessage({action: 'setState', state})
   } else if (window.parent === window) {
     history.replaceState(null, '', state ? `#${encodeURIComponent(state)}` : location.pathname + location.search)
+  } else {
+    // Framed, and the host hands its port over only once the whole page has
+    // loaded: an edit made before then would otherwise never reach the link.
+    unsentState = state
   }
 }
 
@@ -230,6 +237,10 @@ window.addEventListener('message', (event) => {
   // A reloaded host connects again; the newest port is the live one.
   port = event.ports[0]
   port.onmessage = onHostMessage
+  if (unsentState !== null) {
+    port.postMessage({action: 'setState', state: unsentState})
+    unsentState = null
+  }
   resolveHost()
 })
 // By itself (not framed), the page's own hash is its state, so the page has
