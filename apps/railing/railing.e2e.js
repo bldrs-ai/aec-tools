@@ -104,3 +104,32 @@ test('shows every station column without sideways scrolling', async ({page}) => 
   const overflow = await page.locator('.scroll').evaluate((el) => el.scrollWidth - el.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })
+
+test('by itself, its link carries the inputs and a copy of it opens on them', async ({page, context}) => {
+  await page.locator('input[name="up"]').fill('12')
+  await page.locator('input[name="across"]').fill('7')
+  await expect(page).toHaveURL(/#.*across%3D7_.*up%3D12/)
+
+  const copy = await context.newPage()
+  await copy.goto(page.url())
+  await expect(copy.locator('input[name="up"]')).toHaveValue('12')
+  await expect(copy.locator('input[name="across"]')).toHaveValue('7')
+  await expect(copy.locator('#stations tr').last()).toContainText('12"')
+  // A field the link doesn't change keeps its default.
+  await expect(copy.locator('input[name="rise"]')).toHaveValue('7.75')
+})
+
+test('inside a host, starts from the state the host hands it and reports each edit', async ({page}) => {
+  await connectFakeHost(page)
+  await page.evaluate(() => window.hostPort.postMessage({action: 'state', response: {state: 'up=12_bogus=1_across=x'}}))
+  await expect(page.locator('input[name="up"]')).toHaveValue('12')
+  await expect(page.locator('input[name="across"]')).toHaveValue('6.5')
+  await expect(page.locator('#stations tr').last()).toContainText('12"')
+
+  await page.locator('input[name="along"]').fill('8')
+  const reported = () => page.evaluate(() => window.hostGot.filter((m) => m?.action === 'setState').pop()?.state)
+  await expect.poll(reported).toContain('along=8')
+  await expect.poll(reported).toContain('up=12')
+  // Framed or hosted, the page's own address is not the link: the host's is.
+  expect(new URL(page.url()).hash).toBe('')
+})

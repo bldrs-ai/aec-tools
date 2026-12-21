@@ -19,7 +19,8 @@ import {
   sweepMesh,
   toObj,
 } from './wreathGeometry'
-import {isHosted, openModel} from '../../../kit/bldrs-app.js'
+import {formatInputs, parseInputs} from './inputState'
+import {isHosted, onState, openModel, setState} from '../../../kit/bldrs-app.js'
 
 
 // The turn this app was first made for, as measured on site.
@@ -231,10 +232,29 @@ function render() {
 }
 
 
-for (const [name, value] of Object.entries(DEFAULTS)) {
-  form.elements[name].value = value
+/** @param {object} input values by field name; a field it lacks keeps its value */
+function fillForm(input) {
+  for (const [name, value] of Object.entries(input)) {
+    form.elements[name].value = value
+  }
 }
-form.addEventListener('input', render)
+
+
+/** Redraw, and report the inputs so a link to this app carries them. */
+function onEdit() {
+  render()
+  setState(formatInputs(readInput()))
+}
+
+
+fillForm(DEFAULTS)
+// The inputs a link carried (kit/bldrs-app.js#onState): Share's link to
+// this app, or this page's own hash when it is opened by itself.
+onState((state) => {
+  fillForm(parseInputs(state, Object.keys(DEFAULTS)))
+  render()
+})
+form.addEventListener('input', onEdit)
 form.addEventListener('submit', (event) => event.preventDefault())
 
 document.getElementById('gentlest').addEventListener('click', () => {
@@ -242,7 +262,7 @@ document.getElementById('gentlest').addEventListener('click', () => {
   if (!invalidReason({...input, along: 0})) {
     const TENTHS = 100
     form.elements.along.value = Math.ceil(gentlestAlong(input) * TENTHS) / TENTHS
-    render()
+    onEdit()
   }
 })
 
