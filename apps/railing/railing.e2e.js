@@ -133,3 +133,20 @@ test('inside a host, starts from the state the host hands it and reports each ed
   // Framed or hosted, the page's own address is not the link: the host's is.
   expect(new URL(page.url()).hash).toBe('')
 })
+
+test('framed, an edit made before the host connects still reaches it', async ({page}) => {
+  // A real host: a page that frames the app, and hands over its port late.
+  await page.goto('/apps.json')
+  await page.setContent('<iframe id="app" src="/railing/" style="width:400px;height:700px"></iframe>')
+  const app = page.frameLocator('#app')
+  await app.locator('input[name="up"]').fill('12')
+
+  await page.evaluate(() => {
+    const channel = new MessageChannel()
+    window.hostGot = []
+    channel.port1.onmessage = (event) => window.hostGot.push(event.data)
+    document.getElementById('app').contentWindow.postMessage('init', '*', [channel.port2])
+  })
+  const reported = () => page.evaluate(() => window.hostGot.filter((m) => m?.action === 'setState').pop()?.state)
+  await expect.poll(reported).toContain('up=12')
+})
