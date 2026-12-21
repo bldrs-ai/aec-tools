@@ -37,3 +37,17 @@ test('says where Show in viewer works when there is no host', async ({page}) => 
   await page.getByRole('button', {name: 'Show in viewer'}).click()
   await expect(page.locator('#status')).toContainText('inside Bldrs Share')
 })
+
+// Runs in both projects; the phone is the one it guards. Pitch and Heading
+// used to sit off the right edge there, behind a sideways scroll.
+test('shows every station column without sideways scrolling', async ({page}) => {
+  // A long piece, so the widest values (two-digit inches with a fraction) are in the table.
+  await page.locator('input[name="along"]').fill('40')
+  const heading = page.locator('#stations th').last()
+  await expect(heading).toHaveText('Heading')
+  // The table is below the fold on a phone; this only scrolls down to it.
+  await heading.scrollIntoViewIfNeeded()
+  await expect(heading).toBeInViewport({ratio: 0.95})
+  const overflow = await page.locator('.scroll').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+})
