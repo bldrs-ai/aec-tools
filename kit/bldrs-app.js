@@ -28,6 +28,10 @@ const hostReady = new Promise((resolve) => {
 // action's requests are answered in the order they were sent.
 const waiting = new Map()
 const themeListeners = new Set()
+const stateListeners = new Set()
+// The state to start from: the host's, or this page's own hash when it runs
+// by itself. null until one is known.
+let startState = null
 
 
 /** @return {string|null} the user's own choice for this app, if any */
@@ -138,6 +142,55 @@ export function openModel({name, type, text}) {
 }
 
 
+/**
+ * Hear the state this app should start from: the text it last passed to
+ * `setState`, which Share keeps in the page's link and hands back when the
+ * app's page starts, so a copied link reopens the app where it was. On a
+ * page opened by itself the state is the page's own `#hash`. Called at most
+ * once per connection, and only when there is a state.
+ *
+ * @param {Function} listener called with the state text
+ * @return {Function} call it to stop listening
+ */
+export function onState(listener) {
+  stateListeners.add(listener)
+  if (startState) {
+    listener(startState)
+  }
+  return () => stateListeners.delete(listener)
+}
+
+
+/**
+ * Say what a link to this app should restore: short text only this app
+ * reads (Share refuses more than 512 characters), such as its inputs. Call
+ * it whenever that changes. Inside Share it goes into the page's link; on a
+ * page opened by itself it becomes the page's own `#hash`.
+ *
+ * @param {string} state
+ */
+export function setState(state) {
+  if (port) {
+    // Not `request`: a host from before app state never answers.
+    port.postMessage({action: 'setState', state})
+  } else if (window.parent === window) {
+    history.replaceState(null, '', state ? `#${encodeURIComponent(state)}` : location.pathname + location.search)
+  }
+}
+
+
+/** @param {string} state the state to start from; '' is none */
+function startFrom(state) {
+  if (typeof state !== 'string' || !state) {
+    return
+  }
+  startState = state
+  for (const listener of stateListeners) {
+    listener(state)
+  }
+}
+
+
 /** @param {string} [override] used in place of the stored one */
 function applyTheme(override) {
   const mode = resolveTheme({
@@ -163,6 +216,9 @@ function onHostMessage({data}) {
     hostTheme = data.response.mode
     applyTheme()
   }
+  if (action === 'state') {
+    startFrom(data.response?.state)
+  }
   waiting.get(action)?.shift()?.(data.response)
 }
 
@@ -176,5 +232,14 @@ window.addEventListener('message', (event) => {
   port.onmessage = onHostMessage
   resolveHost()
 })
+// By itself (not framed), the page's own hash is its state, so the page has
+// a link of its own too.
+if (window.parent === window && location.hash.length > 1) {
+  try {
+    startFrom(decodeURIComponent(location.hash.substring(1)))
+  } catch {
+    // A hash that doesn't decode is not a state.
+  }
+}
 darkQuery?.addEventListener?.('change', () => applyTheme())
 applyTheme()

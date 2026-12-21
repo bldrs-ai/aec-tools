@@ -80,12 +80,15 @@ in the order they were sent.
 | `'getSelectedElements'` | The selected elements' ids, as an array. | `getSelectedElements()` | nothing |
 | `{action: 'openModel', name, type, text}` | `{ok: true}` once the viewer shows the model, else `{ok: false, error}`. | `openModel({name, type, text})` | `openModel` |
 | `'getTheme'` | `{mode}`, `'day'` or `'night'`. | applied for you | nothing |
+| `{action: 'setState', state}` | `{ok: true}`, or `{ok: false, error: 'unsupported state'}`. | `setState(state)` | nothing |
+| `'getState'` | `{state}`, the text last set, `''` for none. | `onState(listener)` | nothing |
 
 Share also sends one message without being asked:
 
 | Share sends | When |
 |---|---|
 | `{action: 'theme', response: {mode}}` | Right after connecting, and again each time Share's theme changes. |
+| `{action: 'state', response: {state}}` | Right after connecting: the text the app last set, `''` for none. |
 
 `openModel` opens the text as a model in place of the open one, the way a
 dropped file opens. `type` is `'obj'`, the only type accepted today; `name`
@@ -93,6 +96,35 @@ must end in `.obj` and hold no slash; `text` may be up to 32 MiB. The reply
 waits for the viewer: `ok` means the model is on screen. `error` is one of
 a few fixed strings (`'not permitted'`, `'unsupported model'`,
 `'the viewer could not open it'`, `'the open did not finish'`).
+
+### State and links
+
+A Share link says which apps are open, and each open app's state:
+`#apps:railing~across%3D7_up%3D12,events`. The first app is the one
+showing; the rest run beside it. A listed app is named by the `id` of its
+registry entry in Share.
+
+The state is the app's own: short text (512 characters at most) that only
+the app reads. Share keeps it, puts it in the link and hands it back when
+the app's page starts, so a link someone copies reopens the app where it
+was. Keep in it what a person would expect a link to bring back, such as
+the inputs, and not a document.
+
+```js
+import {onState, setState} from '../../kit/bldrs-app.js'
+
+onState((state) => fillForm(parse(state)))   // once, when there is a state to start from
+form.addEventListener('input', () => setState(format(readForm())))
+```
+
+Call `setState` whenever the state changes; Share waits for a pause before
+it rewrites the link. Any text is safe: Share encodes it. Write the state
+so an old link still reads after the app changes (Railing names each
+value, `across=7_up=12`, where positions would break when a field is
+added). Read it as untrusted input: a link can be edited by hand.
+
+On a page opened by itself the kit keeps the same state in the page's own
+`#hash`, so the app has a link there too.
 
 The kit's `request(message)` sends any message and resolves with its
 `response`; it rejects when the page has no host.
