@@ -1,9 +1,9 @@
 import {expect, test} from '@playwright/test'
 
 
-// The app on its own page, with no host. What it does inside Bldrs Share
-// (the Apps drawer, Show in viewer) is covered by Share's own tests of the
-// bridge.
+// The app on its own page. Where a test needs a host it stands in for one
+// (connectFakeHost); the real Apps drawer is covered by Share's own tests
+// of the bridge.
 test.beforeEach(async ({page}) => {
   await page.goto('/railing/')
 })
@@ -38,13 +38,66 @@ test('says where Show in viewer works when there is no host', async ({page}) => 
   await expect(page.locator('#status')).toContainText('inside Bldrs Share')
 })
 
+test('offers the gentlest along and takes it', async ({page}) => {
+  await expect(page.locator('#gentlest-value')).toHaveText('12-7/16"')
+  await page.getByRole('button', {name: 'Use it'}).click()
+  await expect(page.locator('input[name="along"]')).toHaveValue('12.44')
+})
+
+// The page is its own parent here, so the test can stand in for Share: it
+// posts 'init' with one end of a MessageChannel, as Share's Apps drawer
+// does, and keeps the other end.
+const connectFakeHost = (page) => page.evaluate(() => {
+  const channel = new MessageChannel()
+  window.hostPort = channel.port1
+  window.hostGot = []
+  window.hostPort.onmessage = (event) => window.hostGot.push(event.data)
+  window.postMessage('init', '*', [channel.port2])
+})
+
+test('follows the theme its host sends, and the user\'s own choice over it', async ({page}) => {
+  // The browser's own preference is light, so night can only come from the host.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 245, 245)')
+
+  await connectFakeHost(page)
+  await page.evaluate(() => window.hostPort.postMessage({action: 'theme', response: {mode: 'night'}}))
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(66, 66, 66)')
+  await expect(page.locator('body')).toHaveCSS('color', 'rgb(255, 255, 255)')
+
+  // The kit's override, as an app's own theme switch would set it.
+  await page.evaluate(async () => {
+    const kit = await import('../kit/bldrs-app.js')
+    kit.setThemeOverride('day')
+  })
+  await page.reload()
+  await connectFakeHost(page)
+  await page.evaluate(() => window.hostPort.postMessage({action: 'theme', response: {mode: 'night'}}))
+  // Give the message its turn, then check the page did not follow it.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)))
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'day')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 245, 245)')
+})
+
+test('hands the piece to its host and reports the host\'s answer', async ({page}) => {
+  await connectFakeHost(page)
+  await page.getByRole('button', {name: 'Show in viewer'}).click()
+  await expect(page.locator('#status')).toContainText('Opening in the viewer')
+  const sent = await (await page.waitForFunction(() => window.hostGot[0])).jsonValue()
+  expect(sent).toMatchObject({action: 'openModel', name: 'railing-wreath.obj', type: 'obj'})
+  expect(sent.text).toContain('\nf ')
+  await page.evaluate(() => window.hostPort.postMessage({action: 'openModel', response: {ok: false, error: 'not permitted'}}))
+  await expect(page.locator('#status')).toHaveText('Could not open it: not permitted')
+})
+
 // Runs in both projects; the phone is the one it guards. Pitch and Heading
 // used to sit off the right edge there, behind a sideways scroll.
 test('shows every station column without sideways scrolling', async ({page}) => {
   // A long piece, so the widest values (two-digit inches with a fraction) are in the table.
   await page.locator('input[name="along"]').fill('40')
   const heading = page.locator('#stations th').last()
-  await expect(heading).toHaveText('Heading')
+  await expect(heading).toHaveText('Hdg')
   // The table is below the fold on a phone; this only scrolls down to it.
   await heading.scrollIntoViewIfNeeded()
   await expect(heading).toBeInViewport({ratio: 0.95})

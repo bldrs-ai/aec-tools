@@ -2,8 +2,9 @@
  * The Railing app's page script. It runs as a Bldrs Share app, inside the
  * Apps drawer's iframe, or on its own as a plain page: measurements in, the
  * solved curve out. Inside Share it can also hand the piece to the viewer
- * as an OBJ, over the message port Share passes it (`openModel`; needs the
- * permission of that name in app.json).
+ * as an OBJ (`openModel`; needs the permission of that name in app.json).
+ * The connection to Share and the page's theme are the kit's
+ * (kit/bldrs-app.js).
  *
  * All the geometry is in wreathGeometry.js; this file only reads the form
  * and draws.
@@ -18,6 +19,7 @@ import {
   sweepMesh,
   toObj,
 } from './wreathGeometry'
+import {isHosted, openModel} from '../../../kit/bldrs-app.js'
 
 
 // The turn this app was first made for, as measured on site.
@@ -33,7 +35,7 @@ const form = document.getElementById('inputs')
 const problem = document.getElementById('problem')
 const results = document.getElementById('results')
 const status = document.getElementById('status')
-let port = null
+const gentlestValue = document.getElementById('gentlest-value')
 
 
 /**
@@ -107,14 +109,13 @@ function el(tag, text) {
  */
 function drawSummary(input, solved, mesh) {
   const size = blockSize(mesh)
-  const gentlest = gentlestAlong(input)
   const rows = [
     ['Stair pitch', `${solved.pitchDeg.toFixed(ONE_DECIMAL)}°`],
     ['Steepest pitch in the piece', `${solved.peakPitchDeg.toFixed(ONE_DECIMAL)}°`],
-    ['Gentlest along', frac(gentlest)],
     ['Centreline length in plan', frac(solved.length)],
     ['Inside radius of the turn', frac((input.across - input.width) / 2)],
-    ['Block that contains it', `${frac(size.x)} x ${frac(size.y)} x ${frac(size.z)} high`],
+    // Non-breaking hyphens: in a narrow drawer the line wraps between sizes, not inside one.
+    ['Block that contains it', `${frac(size.x)} × ${frac(size.y)} × ${frac(size.z)} high`.replaceAll('-', '\u2011')],
   ]
   const list = document.getElementById('summary')
   list.replaceChildren()
@@ -132,8 +133,13 @@ function drawStations(solved, spacing) {
   const table = document.getElementById('stations')
   table.replaceChildren()
   const head = el('tr')
-  for (const title of ['#', 'Along', 'x', 'y', 'Rail top', 'Pitch', 'Heading']) {
-    head.append(el('th', title))
+  // Short headings so seven columns fit a 320px drawer; the full name is the tooltip.
+  for (const [title, full] of [['#'], ['Along'], ['x'], ['y'], ['Top', 'Rail top'], ['Pitch'], ['Hdg', 'Heading']]) {
+    const cell = el('th', title)
+    if (full) {
+      cell.title = full
+    }
+    head.append(cell)
   }
   table.append(head)
   stations(solved, spacing).forEach((mark, index) => {
@@ -176,15 +182,13 @@ function drawDrawing(input, solved) {
   // Built as a string: every value above is a number this script computed.
   document.getElementById('drawing').innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Plan and falling line of the curved piece">
-      <g fill="none" stroke="#b5651d" stroke-width="3">
-        <polyline points="${plan}"/>
-        <polyline points="${fall}"/>
-      </g>
-      <g stroke="#888" stroke-dasharray="4 3">
+      <polyline class="piece" points="${plan}"/>
+      <polyline class="piece" points="${fall}"/>
+      <g class="guide">
         <line x1="${fallLeft}" y1="${base}" x2="${fallLeft + fallWidth}" y2="${base}"/>
         <line x1="${turnAt}" y1="${base}" x2="${turnAt}" y2="${PAD}"/>
       </g>
-      <g font-size="11" fill="currentColor">
+      <g>
         <text x="${PAD}" y="14">Plan</text>
         <text x="${fallLeft}" y="14">Falling line</text>
         <text x="${turnAt + 3}" y="${PAD + 10}">turn starts</text>
@@ -215,6 +219,8 @@ function solveForm() {
 /** Redraw everything from the form. */
 function render() {
   status.textContent = ''
+  const input = readInput()
+  gentlestValue.textContent = invalidReason({...input, along: 0}) ? 'not known yet' : frac(gentlestAlong(input))
   const result = solveForm()
   if (!result) {
     return
@@ -240,17 +246,18 @@ document.getElementById('gentlest').addEventListener('click', () => {
   }
 })
 
-document.getElementById('show').addEventListener('click', () => {
+document.getElementById('show').addEventListener('click', async () => {
   const result = solveForm()
   if (!result) {
     return
   }
-  if (!port) {
+  if (!isHosted()) {
     status.textContent = 'Open this app inside Bldrs Share to show the piece in the viewer.'
     return
   }
   status.textContent = 'Opening in the viewer…'
-  port.postMessage({action: 'openModel', name: OBJ_NAME, type: 'obj', text: toObj(result.mesh)})
+  const reply = await openModel({name: OBJ_NAME, type: 'obj', text: toObj(result.mesh)})
+  status.textContent = reply?.ok ? 'Shown in the viewer.' : `Could not open it: ${reply?.error || 'unknown error'}`
 })
 
 document.getElementById('download').addEventListener('click', () => {
@@ -263,21 +270,6 @@ document.getElementById('download').addEventListener('click', () => {
   link.download = OBJ_NAME
   link.click()
   URL.revokeObjectURL(link.href)
-})
-
-// Share hands over one end of a MessageChannel once the frame has loaded.
-// Any embedding page may: all this app ever sends back is the piece the
-// user asked to show, and the host decides what an app is allowed to do.
-window.addEventListener('message', (event) => {
-  if (event.data !== 'init' || event.source !== window.parent || !event.ports[0]) {
-    return
-  }
-  port = event.ports[0]
-  port.onmessage = ({data}) => {
-    if (data?.action === 'openModel') {
-      status.textContent = data.response?.ok ? 'Shown in the viewer.' : `Could not open it: ${data.response?.error || 'unknown error'}`
-    }
-  }
 })
 
 render()
