@@ -1,0 +1,13 @@
+[
+  {
+    "id": "railing",
+    "name": "Railing",
+    "description": "Solve the curved handrail piece between a level rail and a flight",
+    "entry": "index.html",
+    "icon": "icon.svg",
+    "bridge": 1,
+    "permissions": [
+      "openModel"
+    ]
+  }
+]
