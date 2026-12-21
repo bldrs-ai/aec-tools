@@ -4,69 +4,85 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Railing</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="../kit/bldrs-app.css">
   <style>
-    :root { color-scheme: light dark; --line: #8886; --accent: #b5651d; }
-    body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; }
-    h1 { font-size: 16px; margin: 0 0 4px; }
-    h2 { font-size: 14px; margin: 16px 0 6px; }
-    p { margin: 0 0 8px; }
-    .hint { opacity: 0.75; font-size: 12px; }
-    form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
-    label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
-    input { font: inherit; padding: 6px; min-width: 0; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-    button { font: inherit; padding: 8px 12px; min-height: 40px; cursor: pointer; }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
-    dt { opacity: 0.75; }
-    dd { margin: 0; font-variant-numeric: tabular-nums; }
-    [role="alert"] { color: #c62828; font-weight: 600; }
-    svg { width: 100%; height: auto; border: 1px solid var(--line); background: #fff; color: #222; }
-    .scroll { overflow-x: auto; }
-    table { border-collapse: collapse; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    th, td { text-align: right; padding: 2px 8px; border-bottom: 1px solid var(--line); }
-    /* On a phone all seven columns fit without sideways scrolling: on site the
-       pitch and heading are read as often as the positions. */
+    /* The drawing's lines take the theme's inks (main.js sets the classes). */
+    #drawing .piece { fill: none; stroke: var(--accent-ink); stroke-width: 3; }
+    #drawing .guide { stroke: var(--ink-secondary); stroke-dasharray: 4 3; }
+    #drawing text { fill: var(--ink-secondary); font: 11px var(--font); }
+    .stations-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    /* In a narrow drawer or on a phone all seven columns fit without
+       sideways scrolling: on site the pitch and heading are read as often as
+       the positions. */
     @media (max-width: 480px) {
-      table { width: 100%; font-size: 12px; }
-      th, td { padding: 2px 3px; }
+      table.data { font-size: 11px; letter-spacing: -0.03em; }
+      table.data th, table.data td { padding: 4px 2px; }
     }
   </style>
 </head>
 <body>
-  <h1>Railing: curved piece</h1>
-  <p class="hint">The piece that carries a level rail round a half turn and up onto a flight, with no newel.
-    Enter the offset between the two cuts, in inches.</p>
+  <!-- One form round the whole page: every input, the spacing field down in
+       Stations included, redraws through the form's input event. -->
+  <form id="inputs" class="stack" autocomplete="off">
+    <p class="hint">The piece that carries a level rail round a half turn and up onto a flight, with no newel. Inches.</p>
 
-  <form id="inputs" autocomplete="off">
-    <label>Across (rail centres)<input name="across" type="number" step="any" inputmode="decimal"></label>
-    <label>Along (level cut back from the turn)<input name="along" type="number" step="any" inputmode="decimal"></label>
-    <label>Up (rise between rail tops)<input name="up" type="number" step="any" inputmode="decimal"></label>
-    <label>Step rise<input name="rise" type="number" step="any" inputmode="decimal"></label>
-    <label>Step run<input name="run" type="number" step="any" inputmode="decimal"></label>
-    <label>Rail width<input name="width" type="number" step="any" inputmode="decimal"></label>
-    <label>Rail depth<input name="depth" type="number" step="any" inputmode="decimal"></label>
-    <label>Station spacing<input name="spacing" type="number" step="any" inputmode="decimal"></label>
+    <div class="section">
+      <h2>Offset between the cuts</h2>
+      <div class="columns-3">
+        <label class="field" title="Between the two rail centres">Across<input name="across" type="number" step="any" inputmode="decimal"></label>
+        <label class="field" title="The level cut, back from the turn">Along<input name="along" type="number" step="any" inputmode="decimal"></label>
+        <label class="field" title="Rise between the rail tops">Up<input name="up" type="number" step="any" inputmode="decimal"></label>
+      </div>
+      <p class="hint">Gentlest along is <span id="gentlest-value"></span>. <button id="gentlest" type="button" class="link">Use it</button></p>
+    </div>
+
+    <div class="columns-2" style="gap: 16px">
+      <div class="section">
+        <h2>Stair</h2>
+        <div class="columns-2">
+          <label class="field">Rise<input name="rise" type="number" step="any" inputmode="decimal"></label>
+          <label class="field">Run<input name="run" type="number" step="any" inputmode="decimal"></label>
+        </div>
+      </div>
+      <div class="section">
+        <h2>Rail</h2>
+        <div class="columns-2">
+          <label class="field">Width<input name="width" type="number" step="any" inputmode="decimal"></label>
+          <label class="field">Depth<input name="depth" type="number" step="any" inputmode="decimal"></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="actions">
+        <button id="show" type="button" class="primary">Show in viewer</button>
+        <button id="download" type="button" class="outlined">Download OBJ</button>
+      </div>
+      <p id="status" class="hint" aria-live="polite"></p>
+      <p id="problem" role="alert" hidden></p>
+    </div>
+
+    <div id="results" class="stack">
+      <div class="section">
+        <h2>Solve</h2>
+        <dl id="summary" class="kv"></dl>
+      </div>
+
+      <div class="section">
+        <h2>Plan and falling line</h2>
+        <div id="drawing" class="figure"></div>
+      </div>
+
+      <div class="section">
+        <div class="stations-head">
+          <h2>Stations</h2>
+          <label class="field inline" title="Set it to a link's length to get each joint of a segmented template">Every<input name="spacing" type="number" step="any" inputmode="decimal">in</label>
+        </div>
+        <div class="scroll"><table id="stations" class="data"></table></div>
+      </div>
+    </div>
   </form>
-
-  <div class="actions">
-    <button id="gentlest" type="button">Use gentlest along</button>
-    <button id="show" type="button">Show in viewer</button>
-    <button id="download" type="button">Download OBJ</button>
-  </div>
-  <p id="status" class="hint" aria-live="polite"></p>
-  <p id="problem" role="alert" hidden></p>
-
-  <div id="results">
-    <h2>Solve</h2>
-    <dl id="summary"></dl>
-
-    <h2>Plan and falling line</h2>
-    <div id="drawing"></div>
-
-    <h2>Stations</h2>
-    <p class="hint">From the level cut. Set the spacing to a link's length to get each joint of a segmented template.</p>
-    <div class="scroll"><table id="stations"></table></div>
-  </div>
 
   <script type="module" src="./main.js"></script>
 </body>
