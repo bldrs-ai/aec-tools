@@ -9,6 +9,7 @@
  * `'init'` once the frame has loaded. Any embedding page may: an app only
  * ever asks, and the host decides what an app is allowed to do.
  */
+import {makeRequests} from './requests.js'
 import {isThemeMode, resolveTheme} from './theme.js'
 
 
@@ -24,9 +25,8 @@ let resolveHost
 const hostReady = new Promise((resolve) => {
   resolveHost = resolve
 })
-// Replies carry the request's action and nothing else to match on, so each
-// action's requests are answered in the order they were sent.
-const waiting = new Map()
+// Which request each reply answers (kit/requests.js).
+const requests = makeRequests({post: (message) => port.postMessage(message)})
 const themeListeners = new Set()
 const stateListeners = new Set()
 // The state to start from: the host's, or this page's own hash when it runs
@@ -98,7 +98,8 @@ export function whenHosted() {
 
 
 /**
- * Ask the host for something and wait for its reply.
+ * Ask the host for something and wait for its reply. Only one `openModel`
+ * is with the host at a time (kit/requests.js).
  *
  * @param {string|object} message a message name ('getLoadedFile') or `{action, ...}`
  * @return {Promise<*>} the reply's `response`; rejects when there is no host
@@ -107,14 +108,7 @@ export function request(message) {
   if (!port) {
     return Promise.reject(new Error('No host: this page is not running inside Bldrs Share.'))
   }
-  const action = typeof message === 'string' ? message : message.action
-  return new Promise((resolve) => {
-    if (!waiting.has(action)) {
-      waiting.set(action, [])
-    }
-    waiting.get(action).push(resolve)
-    port.postMessage(message)
-  })
+  return requests.request(message)
 }
 
 
@@ -138,7 +132,9 @@ export function getSelectedElements() {
  * @param {string} model.name a file name ending in `.<type>`
  * @param {string} model.type 'obj'
  * @param {string} model.text the file's text
- * @return {Promise<object>} `{ok: true}` once the viewer shows it, else `{ok: false, error}`
+ * @return {Promise<object>} `{ok: true}` once the viewer shows it, else `{ok: false, error}`;
+ *   a call made while another is loading waits for it, and is told
+ *   'superseded' if a newer call takes its place before it is sent
  */
 export function openModel({name, type, text}) {
   return request({action: 'openModel', name, type, text})
@@ -226,7 +222,7 @@ function onHostMessage({data}) {
   if (action === 'state') {
     startFrom(data.response?.state)
   }
-  waiting.get(action)?.shift()?.(data.response)
+  requests.receive(data)
 }
 
 
@@ -235,8 +231,12 @@ window.addEventListener('message', (event) => {
     return
   }
   // A reloaded host connects again; the newest port is the live one.
+  const isReconnect = port !== null
   port = event.ports[0]
   port.onmessage = onHostMessage
+  if (isReconnect) {
+    requests.reset()
+  }
   if (unsentState !== null) {
     port.postMessage({action: 'setState', state: unsentState})
     unsentState = null
