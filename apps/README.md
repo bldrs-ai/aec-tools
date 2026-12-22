@@ -65,14 +65,26 @@ window.addEventListener('message', (event) => {
 })
 ```
 
-Share sends the port only to the origin in its own registry entry for the
-app, so a page served from somewhere else never receives it.
+Share posts the port to the origin of the app's URL in its own registry, so
+a page from another origin never receives it. An origin is not one app: every
+Pages site under `bldrs-ai.github.io`, this repository's previews and every
+other bldrs-ai repository's included, shares it. So a message on the port is
+from a page of that origin in the app's frame, not necessarily from the app.
+Share's grants belong to the registry entry, named by the app's URL, but it
+checks only the origin: another page of it that the frame moves to is handed
+a port with the same grants.
 
 ### Messages
 
 Every reply is `{action, response}`, where `action` repeats the request's
-name. Replies carry no request id, so the kit answers requests of one kind
-in the order they were sent.
+name. The kit puts a `requestId` on each request that is an object, and
+matches a reply by it when the reply echoes it, as `{action, response,
+requestId}`. Share does not echo it yet. So the kit answers reads in the
+order they were sent, and gives Share one `openModel` at a time: a call made
+while one is loading waits, and is told `'superseded'` if a newer call takes
+its place. A call with no reply after two minutes is told
+`'no reply from the viewer'`. Reads stay bare strings, which is what Share
+matches, so they carry no id.
 
 | The app sends | Share replies with `response` | Kit function | Needs |
 |---|---|---|---|
