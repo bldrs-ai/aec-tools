@@ -33,9 +33,14 @@ test('downloads the piece as an OBJ', async ({page}) => {
   expect(download.suggestedFilename()).toBe('railing-wreath.obj')
 })
 
-test('says where Show in viewer works when there is no host', async ({page}) => {
-  await page.getByRole('button', {name: 'Show in viewer'}).click()
-  await expect(page.locator('#status')).toContainText('inside Bldrs Share')
+test('by itself, offers Share on the same inputs in place of the viewer switch', async ({page}) => {
+  await expect(page.getByRole('switch', {name: 'Live in viewer'})).toBeHidden()
+  await page.locator('input[name="up"]').fill('12')
+  const link = page.getByRole('link', {name: 'Open in Bldrs Share'})
+  // The app's model address in Share, with this app open on these inputs and following.
+  await expect(link).toHaveAttribute('href',
+    /^https:\/\/bldrs\.ai\/share\/v\/app\/railing\/railing-wreath\.obj#apps:railing~across=6\.5_.*up=12_.*live=1$/)
+  await expect(link).toHaveAttribute('target', '_blank')
 })
 
 test('offers the gentlest along and takes it', async ({page}) => {
@@ -80,15 +85,110 @@ test('follows the theme its host sends, and the user\'s own choice over it', asy
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(245, 245, 245)')
 })
 
-test('hands the piece to its host and reports the host\'s answer', async ({page}) => {
-  await connectFakeHost(page)
-  await page.getByRole('button', {name: 'Show in viewer'}).click()
-  await expect(page.locator('#status')).toContainText('Opening in the viewer')
-  const sent = await (await page.waitForFunction(() => window.hostGot[0])).jsonValue()
-  expect(sent).toMatchObject({action: 'openModel', name: 'railing-wreath.obj', type: 'obj'})
-  expect(sent.text).toContain('\nf ')
-  await page.evaluate(() => window.hostPort.postMessage({action: 'openModel', response: {ok: false, error: 'not permitted'}}))
-  await expect(page.locator('#status')).toHaveText('Could not open it: not permitted')
+// A real host for the viewer switch, which a page only shows in a frame: a
+// page that frames the app and keeps one end of a MessageChannel, answering
+// each `openModel` only when the test says (`window.answer`).
+const frameApp = async (page, firstMessages = [], {isOldHost = false} = {}) => {
+  await page.goto('/apps.json')
+  await page.setContent('<iframe id="app" src="/railing/" style="width:400px;height:700px"></iframe>')
+  const app = page.frameLocator('#app')
+  await expect(app.locator('#stations tr').last()).toBeVisible()
+  await page.evaluate(([messages, isOldHost]) => {
+    const channel = new MessageChannel()
+    window.hostGot = []
+    window.models = () => window.hostGot.filter((m) => m?.action === 'openModel')
+    window.answer = (response = {ok: true}) => channel.port1.postMessage({action: 'openModel', response})
+    channel.port1.onmessage = (event) => window.hostGot.push(event.data)
+    document.getElementById('app').contentWindow.postMessage('init', '*', [channel.port2])
+    if (!isOldHost) {
+      channel.port1.postMessage({action: 'capabilities', response: {liveModel: true}})
+    }
+    for (const message of messages) {
+      channel.port1.postMessage(message)
+    }
+  }, [firstMessages, isOldHost])
+  return app
+}
+const modelCount = (page) => page.evaluate(() => window.models().length)
+const lastState = (page) => page.evaluate(() => window.hostGot.filter((m) => m?.action === 'setState').pop()?.state)
+
+test('in a host, the switch starts off, and on it the viewer follows each change', async ({page}) => {
+  const app = await frameApp(page, [{action: 'state', response: {state: ''}}])
+  const live = app.getByRole('switch', {name: 'Live in viewer'})
+  await expect(live).not.toBeChecked()
+  await expect(app.getByRole('link', {name: 'Open in Bldrs Share'})).toBeHidden()
+  // Off: an edit sends the viewer nothing.
+  await app.locator('input[name="up"]').fill('10')
+  await expect.poll(() => lastState(page)).toContain('up=10')
+  expect(await modelCount(page)).toBe(0)
+
+  await live.check()
+  await expect(app.locator('#status')).toHaveText('Updating the viewer…')
+  await expect.poll(() => modelCount(page)).toBe(1)
+  const first = await page.evaluate(() => window.models()[0])
+  expect(first).toMatchObject({action: 'openModel', name: 'railing-wreath.obj', type: 'obj', live: true})
+  expect(first.text).toContain('\nf ')
+  await page.evaluate(() => window.answer())
+  await expect(app.locator('#status')).toHaveText('Live: the viewer shows this piece.')
+  // The link says the viewer follows, so a copy of it shows the piece at once.
+  await expect.poll(() => lastState(page)).toContain('live=1')
+
+  // Edits while one model is on its way: only the newest follows it.
+  await app.locator('input[name="up"]').fill('11')
+  await expect.poll(() => modelCount(page)).toBe(2)
+  await app.locator('input[name="up"]').fill('12')
+  await app.locator('input[name="up"]').fill('13')
+  await expect(app.locator('#status')).toHaveText('Updating the viewer…')
+  await page.evaluate(() => window.answer())
+  await expect.poll(() => modelCount(page)).toBe(3)
+  await page.evaluate(() => window.answer())
+  await expect(app.locator('#status')).toHaveText('Live: the viewer shows this piece.')
+  const texts = await page.evaluate(() => window.models().map((m) => m.text))
+  expect(new Set(texts).size).toBe(3)
+
+  // Off again: the next edit stays in the app.
+  await live.uncheck()
+  await expect(app.locator('#status')).toHaveText('')
+  await app.locator('input[name="up"]').fill('14')
+  await expect.poll(() => lastState(page)).toContain('up=14')
+  expect(await lastState(page)).not.toContain('live')
+  expect(await modelCount(page)).toBe(3)
+})
+
+test('a link made with the viewer following shows the piece at once', async ({page}) => {
+  const app = await frameApp(page, [{action: 'state', response: {state: 'up=12_live=1'}}])
+  await expect(app.getByRole('switch', {name: 'Live in viewer'})).toBeChecked()
+  await expect.poll(() => modelCount(page)).toBe(1)
+  await expect(app.locator('input[name="up"]')).toHaveValue('12')
+})
+
+test('the host asking for the piece turns the switch on', async ({page}) => {
+  // What Share sends when the page was opened on the app's model address.
+  const app = await frameApp(page, [{action: 'state', response: {state: 'up=12'}}, {action: 'modelWanted', response: {}}])
+  await expect(app.getByRole('switch', {name: 'Live in viewer'})).toBeChecked()
+  await expect.poll(() => modelCount(page)).toBe(1)
+  await expect.poll(() => lastState(page)).toContain('live=1')
+})
+
+test('says why the viewer did not show the piece, and keeps it out while the inputs do not solve', async ({page}) => {
+  const app = await frameApp(page, [{action: 'state', response: {state: ''}}])
+  await app.getByRole('switch', {name: 'Live in viewer'}).check()
+  await expect.poll(() => modelCount(page)).toBe(1)
+  await page.evaluate(() => window.answer({ok: false, error: 'not permitted'}))
+  await expect(app.locator('#status')).toHaveText('Could not show it: not permitted')
+
+  // A rail wider than the turn: nothing to send.
+  await app.locator('input[name="width"]').fill('9')
+  await expect(app.locator('#status')).toHaveText('The viewer keeps the last piece until the measurements solve.')
+  expect(await modelCount(page)).toBe(1)
+})
+
+test('a Share from before live models is sent nothing, and the app says why', async ({page}) => {
+  // Such a host would store a new file at every edit.
+  const app = await frameApp(page, [{action: 'state', response: {state: ''}}], {isOldHost: true})
+  await app.getByRole('switch', {name: 'Live in viewer'}).check()
+  await expect(app.locator('#status')).toHaveText('Could not show it: this version of Bldrs Share cannot follow an app live')
+  expect(await modelCount(page)).toBe(0)
 })
 
 // Runs in both projects; the phone is the one it guards. Pitch and Heading

@@ -79,6 +79,7 @@ in the order they were sent.
 | `'getLoadedFile'` | What Share knows of the open model's file, or nothing when no model is open. | `getLoadedFile()` | nothing |
 | `'getSelectedElements'` | The selected elements' ids, as an array. | `getSelectedElements()` | nothing |
 | `{action: 'openModel', name, type, text}` | `{ok: true}` once the viewer shows the model, else `{ok: false, error}`. | `openModel({name, type, text})` | `openModel` |
+| `{action: 'openModel', name, type, text, live: true}` | The same, for a model the viewer keeps in step with the app. | `liveModel(make, onStatus)` | `openModel` |
 | `'getTheme'` | `{mode}`, `'day'` or `'night'`. | applied for you | nothing |
 | `{action: 'setState', state}` | `{ok: true}`, or `{ok: false, error: 'unsupported state'}`. | `setState(state)` | nothing |
 | `'getState'` | `{state}`, the text last set, `''` for none. | `onState(listener)` | nothing |
@@ -88,7 +89,9 @@ Share also sends one message without being asked:
 | Share sends | When |
 |---|---|
 | `{action: 'theme', response: {mode}}` | Right after connecting, and again each time Share's theme changes. |
+| `{action: 'capabilities', response: {liveModel}}` | Right after connecting, before `state`: what this Share can do beyond the first bridge. An older Share sends none, and the kit then refuses a live model with a reason instead of sending it. |
 | `{action: 'state', response: {state}}` | Right after connecting: the text the app last set, `''` for none. |
+| `{action: 'modelWanted', response: {}}` | After `state`, when the page was opened on the app's model address and has no model: make it and send it. |
 
 `openModel` opens the text as a model in place of the open one, the way a
 dropped file opens. `type` is `'obj'`, the only type accepted today; `name`
@@ -96,6 +99,45 @@ must end in `.obj` and hold no slash; `text` may be up to 32 MiB. The reply
 waits for the viewer: `ok` means the model is on screen. `error` is one of
 a few fixed strings (`'not permitted'`, `'unsupported model'`,
 `'the viewer could not open it'`, `'the open did not finish'`).
+
+### A live model
+
+For an app whose model follows its inputs, use `liveModel` in place of
+`openModel`. While it is on, the viewer shows what the app makes and
+follows each change:
+
+```js
+import {liveModel} from '../../kit/bldrs-app.js'
+
+const live = liveModel(
+  () => solves() ? {name: 'piece.obj', type: 'obj', text: toObj()} : null,   // null: nothing to show now
+  (status, error) => showStatus(status, error))
+liveSwitch.addEventListener('change', () => live.setOn(liveSwitch.checked))
+form.addEventListener('input', () => live.changed())
+```
+
+- **It starts off.** Turning it on replaces the model the user has open, so
+  leave that to them: a switch, off to start. Put the switch in your state
+  (Railing adds `live=1`), and turn it on when a link's state has it, so a
+  copied link shows the model at once.
+- **The address is the app's.** Share shows the model at
+  `/share/v/app/<id>/<name>` with the app open beside it, and stores
+  nothing: whoever opens that link gets the app, which makes the model
+  again from the state in the link. So the model must depend only on that
+  state. Share asks for it with `modelWanted`; the kit turns the live model
+  on for you and `onStatus` hears `'updating'`.
+- **One transfer at a time, the newest winning.** `changed()` gathers quick
+  edits, and a change made while a model is on its way waits and replaces
+  any before it. A change is not a history step in Share.
+- **Show the status.** `onStatus` hears `'off'`, `'updating'`, `'live'`,
+  `'invalid'` (`make` returned null; the viewer keeps the last model) or
+  `'failed'` with the reason. Say it beside the switch (`.status-dot`
+  below), so it is always clear whether the viewer shows what the form
+  says. For a model that takes a while to make or open, `'updating'` is the
+  waiting state.
+
+By itself an app has no viewer. Offer a link to Share on the same state in
+place of the switch, as Railing does: `https://bldrs.ai/share/v/app/<id>/<name>#apps:<id>~<state>`.
 
 ### State and links
 
@@ -199,6 +241,9 @@ CSS variables on `<html>`, with a value for each theme:
 | `<button class="primary">` | The page's main action. One per page. |
 | `<button class="outlined">` | A second action beside it. Put both in `<div class="actions">`. |
 | `<button class="link">` | An action inside a sentence. |
+| `<a class="primary">` | A main action that leaves the page, such as a link to Share. |
+| `<label class="switch"><input type="checkbox" role="switch"> Live in viewer</label>` | A switch, for a setting that takes effect at once. |
+| `<p class="hint status-dot" data-status="live">` | A status line with a dot: `live`, `updating` (pulses), `failed`, or `off` for none. |
 | `<dl class="kv"><dt>Pitch</dt><dd>38.5°</dd></dl>` | Name and value rows. |
 | `<div class="scroll"><table class="data">` | A table of numbers. |
 | `<div class="figure">` | A drawing on its own ground. Style its lines with the tokens so they hold in both themes. |
