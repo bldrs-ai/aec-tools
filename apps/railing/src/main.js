@@ -1,8 +1,9 @@
 /**
  * The Railing app's page script. It runs as a Bldrs Share app, inside the
  * Apps drawer's iframe, or on its own as a plain page: measurements in, the
- * solved curve out. Inside Share it can also hand the piece to the viewer
- * as an OBJ (`openModel`; needs the permission of that name in app.json).
+ * solved curve out. Inside Share a switch puts the piece in the viewer, as
+ * an OBJ that follows the inputs (kit `liveModel`; needs the `openModel`
+ * permission in app.json). By itself it links to Share on the same inputs.
  * The connection to Share and the page's theme are the kit's
  * (kit/bldrs-app.js).
  *
@@ -23,12 +24,24 @@ import {
 } from './wreathGeometry'
 import {formatInputs, parseInputs} from './inputState'
 import {LIMITS, limitInputs} from './limits'
-import {isHosted, onState, openModel, setState} from '../../../kit/bldrs-app.js'
+import {liveModel, onState, setState} from '../../../kit/bldrs-app.js'
 
 
 // The turn this app was first made for, as measured on site.
 const DEFAULTS = {across: 6.5, along: 6, up: 9, rise: 7.75, run: 9.75, width: 3.5, depth: 2, spacing: 2}
 const OBJ_NAME = 'railing-wreath.obj'
+// Where the piece lives in Share: the app's model address, with this app
+// open on the same inputs (Share's `#apps:<id>~<state>`).
+const SHARE_MODEL_URL = `https://bldrs.ai/share/v/app/railing/${OBJ_NAME}`
+const LIVE = 'live'
+const STATUS_TEXT = {
+  off: '',
+  updating: 'Updating the viewer…',
+  live: 'Live: the viewer shows this piece.',
+  invalid: 'The viewer keeps the last piece until the measurements solve.',
+}
+// A page in a frame is an app in a host; by itself it has no viewer.
+const isFramed = window.parent !== window
 const SIXTEENTHS = 16
 const PX_PER_INCH = 10
 const PAD = 24
@@ -40,8 +53,9 @@ const problem = document.getElementById('problem')
 const results = document.getElementById('results')
 const status = document.getElementById('status')
 const note = document.getElementById('limited')
-const showButton = document.getElementById('show')
 const gentlestValue = document.getElementById('gentlest-value')
+const liveSwitch = document.getElementById('live')
+const openInShare = document.getElementById('open-share')
 
 
 /**
@@ -256,7 +270,6 @@ function solveForm() {
 
 /** Redraw everything from the form. */
 function render() {
-  status.textContent = ''
   showLimits()
   const input = readInput()
   gentlestValue.textContent = invalidReason({...input, along: 0}) ? 'not known yet' : frac(gentlestAlong(input))
@@ -270,6 +283,51 @@ function render() {
 }
 
 
+/** @return {object|null} the piece as the viewer takes it; null while the form doesn't solve */
+function makeModel() {
+  const result = solveForm()
+  return result && {name: OBJ_NAME, type: 'obj', text: toObj(result.mesh)}
+}
+
+
+/**
+ * @param {string} state `live`'s status (kit/liveSync.js)
+ * @param {string} [error] why, for 'failed'
+ */
+function showStatus(state, error) {
+  // The host can turn it on by itself, for a link to the piece.
+  isLive = state !== 'off'
+  liveSwitch.checked = isLive
+  status.dataset.status = state
+  status.textContent = state === 'failed' ? `Could not show it: ${error}` : STATUS_TEXT[state]
+}
+
+
+// Whether the viewer follows the inputs, as `live` last reported it.
+let isLive = false
+
+
+/** @return {string} this app's state: its inputs, and whether the viewer follows them */
+function currentState() {
+  return formatInputs({...readInput(), ...(isLive ? {[LIVE]: 1} : {})})
+}
+
+
+/** Point the link to Share at these inputs, with the viewer following them. */
+function updateShareLink() {
+  // As Share writes it: percent-encoded but for `=`.
+  const inLink = encodeURIComponent(formatInputs({...readInput(), [LIVE]: 1})).replaceAll('%3D', '=')
+  openInShare.href = `${SHARE_MODEL_URL}#apps:railing~${inLink}`
+}
+
+
+/** Report the state, so a link to this app carries it. */
+function reportState() {
+  setState(currentState())
+  updateShareLink()
+}
+
+
 /** @param {object} input values by field name; a field it lacks keeps its value */
 function fillForm(input) {
   for (const [name, value] of Object.entries(input)) {
@@ -278,29 +336,49 @@ function fillForm(input) {
 }
 
 
-/** Redraw, and report the inputs so a link to this app carries them. */
+/** Redraw, report the inputs so a link to this app carries them, and update the viewer. */
 function onEdit() {
   render()
-  setState(formatInputs(readInput()))
+  reportState()
+  live.changed()
 }
 
 
+const live = liveModel(makeModel, (state, error) => {
+  showStatus(state, error)
+  // On by the host's asking, not the switch: the link should say so too.
+  if (state === 'updating') {
+    reportState()
+  }
+})
+document.getElementById('live-row').hidden = !isFramed
+openInShare.hidden = isFramed
 fillForm(DEFAULTS)
 // Before onState, which may run at once: a render after it would drop the
 // note about what a link asked for.
 render()
-// The inputs a link carried (kit/bldrs-app.js#onState): Share's link to
-// this app, or this page's own hash when it is opened by itself.
+// The state a link carried (kit/bldrs-app.js#onState): Share's link to this
+// app, or this page's own hash when it is opened by itself. A link made
+// with the viewer following shows the piece at once.
 onState((state) => {
-  fillForm(parseInputs(state, Object.keys(DEFAULTS)))
+  const names = Object.keys(DEFAULTS)
+  fillForm(parseInputs(state, names))
   render()
   // After render, so the note says what the link asked for.
   commitLimits()
+  if (isFramed && parseInputs(state, [LIVE])[LIVE] === 1) {
+    live.setOn(true)
+  }
+  updateShareLink()
 })
 form.addEventListener('input', onEdit)
 // Once a field is done with, not while it is typed in: "0.5" starts with "0".
 form.addEventListener('change', commitLimits)
 form.addEventListener('submit', (event) => event.preventDefault())
+liveSwitch.addEventListener('change', () => {
+  live.setOn(liveSwitch.checked)
+  reportState()
+})
 
 document.getElementById('gentlest').addEventListener('click', () => {
   const input = readInput()
@@ -310,23 +388,6 @@ document.getElementById('gentlest').addEventListener('click', () => {
     onEdit()
     commitLimits()
   }
-})
-
-showButton.addEventListener('click', async () => {
-  const result = solveForm()
-  if (!result) {
-    return
-  }
-  if (!isHosted()) {
-    status.textContent = 'Open this app inside Bldrs Share to show the piece in the viewer.'
-    return
-  }
-  status.textContent = 'Opening in the viewer…'
-  // One load at a time. openModel always settles (kit/requests.js).
-  showButton.disabled = true
-  const reply = await openModel({name: OBJ_NAME, type: 'obj', text: toObj(result.mesh)})
-  showButton.disabled = false
-  status.textContent = reply?.ok ? 'Shown in the viewer.' : `Could not open it: ${reply?.error || 'unknown error'}`
 })
 
 document.getElementById('download').addEventListener('click', () => {
@@ -340,3 +401,6 @@ document.getElementById('download').addEventListener('click', () => {
   link.click()
   URL.revokeObjectURL(link.href)
 })
+
+// Not reported: until an edit, the link keeps whatever state it came with.
+updateShareLink()

@@ -27,6 +27,11 @@ falling-line drawing, a station table (set the spacing to a link's length to
 get each joint of a segmented template), and the piece as an OBJ in
 millimetres.
 
+Inside Bldrs Share, "Live in viewer" puts the piece in the viewer and
+keeps it in step with the measurements; a link copied while it is on opens
+the same piece for someone else. By itself the page links to Share on the
+same measurements instead.
+
 The rail section is a placeholder until a real one is traced.
 
 ## Limits

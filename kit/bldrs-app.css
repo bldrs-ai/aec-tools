@@ -151,7 +151,80 @@ button.link {
   font: inherit;
   text-decoration: underline;
 }
+/* A link that is the page's main action, e.g. one that leaves for Share. */
+a.primary {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 15px/20px var(--font);
+  text-decoration: none;
+}
+a.primary:hover { background: var(--accent-dark); }
+
+/* A switch: <label class="switch"><input type="checkbox" role="switch"> Text</label>.
+   For a setting that takes effect at once, such as following the viewer. */
+label.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font: 15px/20px var(--font);
+  cursor: pointer;
+}
+label.switch input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  margin: 0;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 11px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+label.switch input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink-secondary);
+  transition: transform 0.15s, background-color 0.15s;
+}
+label.switch input:checked { border-color: var(--accent); background: var(--accent); }
+label.switch input:checked::before { transform: translateX(18px); background: var(--on-accent); }
+label.switch input:disabled { opacity: 0.5; cursor: default; }
+/* A dot beside a status line: [data-status="live"|"updating"|"failed"]. */
+.status-dot::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ink-secondary);
+}
+.status-dot[data-status="live"]::before { background: var(--accent); }
+.status-dot[data-status="updating"]::before { background: var(--accent); animation: status-pulse 1s ease-in-out infinite; }
+.status-dot[data-status="off"]::before, .status-dot:empty::before { display: none; }
+@keyframes status-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  label.switch input, label.switch input::before { transition: none; }
+  .status-dot[data-status="updating"]::before { animation: none; }
+}
+
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions > a.primary { flex: 1 1 0; }
 .actions > button { flex: 1 1 0; }
 
 /* Name and value rows: <dl class="kv"><dt>Pitch</dt><dd>38.5°</dd>…</dl> */

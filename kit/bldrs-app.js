@@ -9,6 +9,7 @@
  * `'init'` once the frame has loaded. Any embedding page may: an app only
  * ever asks, and the host decides what an app is allowed to do.
  */
+import {makeLiveSync} from './liveSync.js'
 import {makeRequests} from './requests.js'
 import {isThemeMode, resolveTheme} from './theme.js'
 
@@ -35,6 +36,17 @@ let startState = null
 // A state set on a framed page before its host connected: kept, and sent as
 // the host connects. null for none.
 let unsentState = null
+// What the host says it can do beyond the first bridge (`capabilities`,
+// sent before `state`). A host from before the message says nothing, and
+// its `state` then settles it as an empty set.
+let resolveCapabilities
+const hostCapabilities = new Promise((resolve) => {
+  resolveCapabilities = resolve
+})
+// Called when the host asks for this app's live model. The host may ask
+// before the app has said how to make one, so the asking is kept.
+const modelWantedListeners = new Set()
+let isModelWanted = false
 
 
 /** @return {string|null} the user's own choice for this app, if any */
@@ -142,6 +154,53 @@ export function openModel({name, type, text}) {
 
 
 /**
+ * Keep a model in the host's viewer in step with this app: while it is on,
+ * the viewer shows what `make` returns, at an address of the app's own
+ * (so a copied link opens the same model for someone else), and follows
+ * each `changed()`. One transfer at a time, the newest winning
+ * (kit/liveSync.js). Needs the `openModel` permission.
+ *
+ * It starts off, and the app turns it on (`setOn(true)`), usually from a
+ * switch. The host turns it on by itself when the page was opened on the
+ * app's model address, since only the app can make the model: `onStatus`
+ * then hears 'updating', and `isOn()` is true.
+ *
+ * @param {Function} make returns `{name, type, text}`, or null when there is nothing to show
+ * @param {Function} [onStatus] called with `(status, error)`: 'off', 'updating', 'live',
+ *   'invalid' (nothing to show; the viewer keeps the last model) or 'failed'
+ * @return {object} `{setOn, isOn, changed, status}`
+ */
+export function liveModel(make, onStatus) {
+  const sync = makeLiveSync({
+    make,
+    onStatus,
+    send: async (model) => {
+      await hostReady
+      // An older Share would take the message as a plain `openModel` and
+      // store a new file on the device at every edit.
+      if (!(await hostCapabilities).liveModel) {
+        return {ok: false, error: 'this version of Bldrs Share cannot follow an app live'}
+      }
+      return request({action: 'openModel', name: model.name, type: model.type, text: model.text, live: true})
+    },
+  })
+  const onWanted = () => {
+    if (sync.isOn()) {
+      sync.sendNow()
+    } else {
+      sync.setOn(true)
+    }
+  }
+  modelWantedListeners.add(onWanted)
+  if (isModelWanted) {
+    isModelWanted = false
+    onWanted()
+  }
+  return sync
+}
+
+
+/**
  * Hear the state this app should start from: the text it last passed to
  * `setState`, which Share keeps in the page's link and hands back when the
  * app's page starts, so a copied link reopens the app where it was. On a
@@ -219,8 +278,21 @@ function onHostMessage({data}) {
     hostTheme = data.response.mode
     applyTheme()
   }
+  if (action === 'capabilities') {
+    resolveCapabilities(data.response ?? {})
+    return
+  }
   if (action === 'state') {
+    // No effect when `capabilities` came first.
+    resolveCapabilities({})
     startFrom(data.response?.state)
+  }
+  if (action === 'modelWanted') {
+    isModelWanted = modelWantedListeners.size === 0
+    for (const listener of modelWantedListeners) {
+      listener()
+    }
+    return
   }
   requests.receive(data)
 }

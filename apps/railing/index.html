@@ -56,10 +56,13 @@
 
     <div class="section">
       <div class="actions">
-        <button id="show" type="button" class="primary">Show in viewer</button>
+        <!-- Inside Share: the viewer follows the inputs while this is on. -->
+        <label id="live-row" class="switch" hidden><input id="live" type="checkbox" role="switch"> Live in viewer</label>
+        <!-- By itself: there is no viewer here, so this leaves for Share. -->
+        <a id="open-share" class="primary" target="_blank" rel="noopener" hidden>Open in Bldrs Share</a>
         <button id="download" type="button" class="outlined">Download OBJ</button>
       </div>
-      <p id="status" class="hint" aria-live="polite"></p>
+      <p id="status" class="hint status-dot" aria-live="polite"></p>
       <p id="problem" role="alert" hidden></p>
       <p id="limited" class="hint" role="status" hidden></p>
     </div>
