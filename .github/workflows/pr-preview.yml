@@ -8,9 +8,7 @@ name: PR preview
 on:
   pull_request:
     types: [opened, reopened, synchronize, closed]
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 concurrency:
   group: pr-preview-${{ github.event.number }}
   cancel-in-progress: true
@@ -18,9 +16,14 @@ jobs:
   preview:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: github.event.action != 'closed'
         with:
           bun-version: 1.4.4
@@ -29,7 +32,7 @@ jobs:
       - if: github.event.action != 'closed'
         run: bun run build
       # Deploys on open and push, removes on close (the action's `auto`).
-      - uses: rossjrw/pr-preview-action@v1
+      - uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
         with:
           source-dir: dist
           preview-branch: gh-pages
