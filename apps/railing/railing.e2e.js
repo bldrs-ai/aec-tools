@@ -91,6 +91,45 @@ test('hands the piece to its host and reports the host\'s answer', async ({page}
   await expect(page.locator('#status')).toHaveText('Could not open it: not permitted')
 })
 
+test('takes no second open while one is pending', async ({page}) => {
+  await page.clock.install()
+  await connectFakeHost(page)
+  const show = page.getByRole('button', {name: 'Show in viewer'})
+  const answer = () => page.evaluate(() => window.hostPort.postMessage({action: 'openModel', response: {ok: true}}))
+  await show.click()
+  await expect(show).toBeDisabled()
+  await answer()
+  await expect(page.locator('#status')).toHaveText('Shown in the viewer.')
+  await expect(show).toBeEnabled()
+
+  // A host that never replies gives the button back too.
+  await show.click()
+  await expect(show).toBeDisabled()
+  await page.clock.fastForward('02:01')
+  await expect(page.locator('#status')).toHaveText('Could not open it: no reply from the viewer')
+  await expect(show).toBeEnabled()
+})
+
+test('limits what a link or a field asks for, and says so', async ({page}) => {
+  await page.goto('about:blank')
+  await page.goto('/railing/#spacing%3D1e-9_along%3D1e12')
+  const note = page.locator('#limited')
+  await expect(note).toContainText('Along is limited to 0–240"')
+  await expect(note).toContainText('spacing is limited to 0.25–120"')
+  await expect(note).toContainText('200 rows')
+  await expect(page.locator('input[name="along"]')).toHaveValue('240')
+  // The heading row and 200 stations.
+  await expect(page.locator('#stations tr')).toHaveCount(201)
+
+  await page.locator('input[name="spacing"]').fill('4')
+  await expect(note).toBeHidden()
+  await page.locator('input[name="up"]').fill('5000')
+  await expect(note).toContainText('Up is limited to')
+  await page.locator('input[name="up"]').blur()
+  await expect(page.locator('input[name="up"]')).toHaveValue('120')
+  await expect(page).toHaveURL(/up%3D120/)
+})
+
 // Runs in both projects; the phone is the one it guards. Pitch and Heading
 // used to sit off the right edge there, behind a sideways scroll.
 test('shows every station column without sideways scrolling', async ({page}) => {

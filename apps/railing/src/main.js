@@ -15,11 +15,14 @@ import {
   invalidReason,
   railProfile,
   solveWreath,
+  MAX_STATIONS,
+  stationSpacing,
   stations,
   sweepMesh,
   toObj,
 } from './wreathGeometry'
 import {formatInputs, parseInputs} from './inputState'
+import {LIMITS, limitInputs} from './limits'
 import {isHosted, onState, openModel, setState} from '../../../kit/bldrs-app.js'
 
 
@@ -36,6 +39,8 @@ const form = document.getElementById('inputs')
 const problem = document.getElementById('problem')
 const results = document.getElementById('results')
 const status = document.getElementById('status')
+const note = document.getElementById('limited')
+const showButton = document.getElementById('show')
 const gentlestValue = document.getElementById('gentlest-value')
 
 
@@ -60,13 +65,45 @@ function frac(inches) {
 }
 
 
-/** @return {object} the form's values as numbers */
-function readInput() {
+/** @return {object} the form's values as numbers, as typed */
+function readForm() {
   const input = {}
   for (const name of Object.keys(DEFAULTS)) {
     input[name] = form.elements[name].valueAsNumber
   }
   return input
+}
+
+
+/** @return {object} the form's values brought into range (limits.js); all the app works from */
+function readInput() {
+  return limitInputs(readForm()).input
+}
+
+
+/** Put into the fields the values the app is using for them. */
+function commitLimits() {
+  const {input, limited} = limitInputs(readForm())
+  for (const name of limited) {
+    form.elements[name].value = input[name]
+  }
+}
+
+
+/** Say which values are not being used as written, if any. */
+function showLimits() {
+  const {input, limited} = limitInputs(readForm())
+  const notes = limited.map((name) => `${name} is limited to ${LIMITS[name][0]}–${LIMITS[name][1]}", using ${input[name]}"`)
+  if (!reasonFor(input)) {
+    const {length} = solveWreath(input)
+    const spacing = stationSpacing(length, input.spacing)
+    if (spacing > input.spacing) {
+      notes.push(`stations are every ${frac(spacing)}, to keep the table to ${MAX_STATIONS} rows`)
+    }
+  }
+  const text = notes.join('; ')
+  note.textContent = text && `${text[0].toUpperCase()}${text.substring(1)}.`
+  note.hidden = !text
 }
 
 
@@ -220,6 +257,7 @@ function solveForm() {
 /** Redraw everything from the form. */
 function render() {
   status.textContent = ''
+  showLimits()
   const input = readInput()
   gentlestValue.textContent = invalidReason({...input, along: 0}) ? 'not known yet' : frac(gentlestAlong(input))
   const result = solveForm()
@@ -248,13 +286,20 @@ function onEdit() {
 
 
 fillForm(DEFAULTS)
+// Before onState, which may run at once: a render after it would drop the
+// note about what a link asked for.
+render()
 // The inputs a link carried (kit/bldrs-app.js#onState): Share's link to
 // this app, or this page's own hash when it is opened by itself.
 onState((state) => {
   fillForm(parseInputs(state, Object.keys(DEFAULTS)))
   render()
+  // After render, so the note says what the link asked for.
+  commitLimits()
 })
 form.addEventListener('input', onEdit)
+// Once a field is done with, not while it is typed in: "0.5" starts with "0".
+form.addEventListener('change', commitLimits)
 form.addEventListener('submit', (event) => event.preventDefault())
 
 document.getElementById('gentlest').addEventListener('click', () => {
@@ -263,10 +308,11 @@ document.getElementById('gentlest').addEventListener('click', () => {
     const TENTHS = 100
     form.elements.along.value = Math.ceil(gentlestAlong(input) * TENTHS) / TENTHS
     onEdit()
+    commitLimits()
   }
 })
 
-document.getElementById('show').addEventListener('click', async () => {
+showButton.addEventListener('click', async () => {
   const result = solveForm()
   if (!result) {
     return
@@ -276,7 +322,10 @@ document.getElementById('show').addEventListener('click', async () => {
     return
   }
   status.textContent = 'Opening in the viewer…'
+  // One load at a time. openModel always settles (kit/requests.js).
+  showButton.disabled = true
   const reply = await openModel({name: OBJ_NAME, type: 'obj', text: toObj(result.mesh)})
+  showButton.disabled = false
   status.textContent = reply?.ok ? 'Shown in the viewer.' : `Could not open it: ${reply?.error || 'unknown error'}`
 })
 
@@ -291,5 +340,3 @@ document.getElementById('download').addEventListener('click', () => {
   link.click()
   URL.revokeObjectURL(link.href)
 })
-
-render()
