@@ -191,32 +191,39 @@ export function stations(solved, spacing) {
 
 
 /**
- * The right half of the rail section as traced from the end of the old rail
- * (the end-grain photo with a tape across it; rail 3 1/2" wide, about 2"
- * deep). Each curve is a quadratic `[start, control, end]`, with `side` as a
- * fraction of the half width and `down` as a fraction of the depth, so the
- * shape scales with the Width and Depth inputs. Top to bottom:
- *   crown    the raised centre: narrow, and falling away at once
- *   cove     a long shallow hollow down to the shoulder
- *   nose     the rounded edge, widest about 0.4 of the way down
- *   under    the under-bevel back in
- *   heel     a small round into the flat bottom the spindles go into
- * Every point is visible from the middle of the section, which the end caps
- * in `sweepMesh` rely on. A traced guess, not a template for cutting.
+ * The right half of the rail section, traced from the end of the old rail:
+ * points read off the edge of the end face in the end-grain photo (the one
+ * with a tape across it), squared to the rail's own axis and divided by its
+ * half width and depth, which the tape puts at 1.75" and 1.95". `side` is a
+ * fraction of the half width and `down` a fraction of the depth, so the shape
+ * scales with the Width and Depth inputs. Top to bottom:
+ *   crown     a small dome, about a sixth of the half width
+ *   slope     a long, nearly straight fall to the shoulder
+ *   nose      a full round, widest a little under half way down
+ *   undercut  a hollow back in to about two thirds of the half width
+ *   foot      a short straight drop and a rounded heel into the flat bottom
+ * Only the right side of the photo is traced; fingers hide the left's
+ * underside, and where the left shows, it agrees. Every point is visible
+ * from the middle of the section, which the end caps in `sweepMesh` rely on.
+ * Close enough to look right, not a template for cutting.
  */
-const SECTION_CURVES = [
-  [[0, 0], [0.16, 0], [0.28, -0.06]],
-  [[0.28, -0.06], [0.5, -0.17], [0.8, -0.3]],
-  [[0.8, -0.3], [0.98, -0.32], [1, -0.43]],
-  [[1, -0.43], [1, -0.53], [0.92, -0.6]],
-  [[0.92, -0.6], [0.72, -0.78], [0.68, -0.95]],
-  [[0.68, -0.95], [0.67, -1], [0.61, -1]],
+const SECTION_TRACE = [
+  [0, 0], [0.08, -0.012], [0.16, -0.04], [0.27, -0.105], [0.38, -0.16],
+  [0.5, -0.19], [0.64, -0.215], [0.79, -0.245], [0.89, -0.268],
+  [0.95, -0.31], [0.99, -0.38], [1, -0.455], [0.99, -0.53], [0.955, -0.61],
+  [0.9, -0.655], [0.8, -0.71], [0.74, -0.76], [0.69, -0.81], [0.655, -0.86],
+  [0.648, -0.915], [0.635, -0.95], [0.61, -0.978], [0.56, -1],
 ]
-const SECTION_STEPS = 6
+const SECTION_STEPS = 3
+// Catmull-Rom weights: the curve through the traced points.
+const CR_A = 2
+const CR_B = 5
+const CR_C = 4
+const CR_D = 3
 
 
 /**
- * The rail section: see `SECTION_CURVES`.
+ * The rail section: a smooth curve through `SECTION_TRACE`, mirrored.
  *
  * @param {number} width
  * @param {number} depth
@@ -225,16 +232,25 @@ const SECTION_STEPS = 6
  */
 export function railProfile(width, depth) {
   const half = width * HALF
-  // The top centre once; each curve then adds its points after its start.
+  const trace = SECTION_TRACE
+  const end = trace.length - 1
+  // Neighbours past each end keep the curve level there: the mirror image
+  // across the centre at the top, the flat bottom after the heel.
+  const before = [-trace[1][0], trace[1][1]]
+  const after = [trace[end][0] * HALF, trace[end][1]]
+  const at = (index) => (index < 0 ? before : (index > end ? after : trace[index]))
   const right = [[0, 0]]
-  for (const [[sx, sy], [cx, cy], [ex, ey]] of SECTION_CURVES) {
+  for (let index = 0; index < end; index++) {
     for (let step = 1; step <= SECTION_STEPS; step++) {
       const t = step / SECTION_STEPS
-      const u = 1 - t
-      right.push([
-        ((u * u * sx) + (2 * u * t * cx) + (t * t * ex)) * half,
-        ((u * u * sy) + (2 * u * t * cy) + (t * t * ey)) * depth,
-      ])
+      const point = [0, 1].map((axis) => {
+        const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((offset) => at(index + offset)[axis])
+        return HALF * ((CR_A * p1) + ((p2 - p0) * t) +
+          (((CR_A * p0) - (CR_B * p1) + (CR_C * p2) - p3) * t * t) +
+          ((-p0 + (CR_D * p1) - (CR_D * p2) + p3) * t * t * t))
+      })
+      // The curve may swing a hair past the traced extents; hold it to them.
+      right.push([Math.min(point[0], 1) * half, Math.max(Math.min(point[1], 0), -1) * depth])
     }
   }
   // Bottom centre, then the left half mirrored back up to the top centre.
