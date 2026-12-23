@@ -194,7 +194,8 @@ export function stations(solved, spacing) {
  * The right half of the rail section, traced from the end of the old rail:
  * points read off the edge of the end face in the end-grain photo (the one
  * with a tape across it), squared to the rail's own axis and divided by its
- * half width and depth, which the tape puts at 1.75" and 1.95". `side` is a
+ * half width and depth, which the tape puts at 1.83" and 1.93". The axis is
+ * the line that best mirrors the right edge onto the left one. `side` is a
  * fraction of the half width and `down` a fraction of the depth, so the shape
  * scales with the Width and Depth inputs. Top to bottom:
  *   crown     a small dome, about a sixth of the half width
@@ -202,17 +203,20 @@ export function stations(solved, spacing) {
  *   nose      a full round, widest a little under half way down
  *   undercut  a hollow back in to about two thirds of the half width
  *   foot      a short straight drop and a rounded heel into the flat bottom
- * Only the right side of the photo is traced; fingers hide the left's
- * underside, and where the left shows, it agrees. Every point is visible
+ * Only the right side is traced; fingers and the tape hide parts of the
+ * left, and where it shows, its mirror image lies within about 0.03" of
+ * these points. The crown's top is under the tape's hook, so the first two
+ * points are a guess. Every point is visible
  * from the middle of the section, which the end caps in `sweepMesh` rely on.
  * Close enough to look right, not a template for cutting.
  */
 const SECTION_TRACE = [
-  [0, 0], [0.08, -0.012], [0.16, -0.04], [0.27, -0.105], [0.38, -0.16],
-  [0.5, -0.19], [0.64, -0.215], [0.79, -0.245], [0.89, -0.268],
-  [0.95, -0.31], [0.99, -0.38], [1, -0.455], [0.99, -0.53], [0.955, -0.61],
-  [0.9, -0.655], [0.8, -0.71], [0.74, -0.76], [0.69, -0.81], [0.655, -0.86],
-  [0.648, -0.915], [0.635, -0.95], [0.61, -0.978], [0.56, -1],
+  [0, 0], [0.11, -0.006], [0.2, -0.03], [0.256, -0.067], [0.31, -0.099],
+  [0.407, -0.154], [0.53, -0.187], [0.659, -0.212], [0.799, -0.244],
+  [0.902, -0.269], [0.955, -0.312], [0.996, -0.386], [1, -0.459],
+  [0.99, -0.532], [0.953, -0.617], [0.9, -0.659], [0.8, -0.712],
+  [0.746, -0.761], [0.696, -0.811], [0.662, -0.862], [0.656, -0.915],
+  [0.642, -0.949], [0.622, -0.975], [0.57, -1],
 ]
 const SECTION_STEPS = 3
 // Catmull-Rom weights: the curve through the traced points.
