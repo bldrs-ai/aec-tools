@@ -191,9 +191,32 @@ export function stations(solved, spacing) {
 
 
 /**
- * A placeholder rail section: flat crown, bevelled shoulders out to the full
- * width, an under-bevel back in to a flat bottom for the spindles. The
- * proportions are a guess until a real section is traced.
+ * The right half of the rail section as traced from the end of the old rail
+ * (the end-grain photo with a tape across it; rail 3 1/2" wide, about 2"
+ * deep). Each curve is a quadratic `[start, control, end]`, with `side` as a
+ * fraction of the half width and `down` as a fraction of the depth, so the
+ * shape scales with the Width and Depth inputs. Top to bottom:
+ *   crown    the raised centre, slightly domed
+ *   cove     the hollow a hand's fingers sit in, falling to the shoulder
+ *   nose     the rounded edge, widest about 0.4 of the way down
+ *   under    the under-bevel back in
+ *   heel     a small round into the flat bottom the spindles go into
+ * Every point is visible from the middle of the section, which the end caps
+ * in `sweepMesh` rely on. A traced guess, not a template for cutting.
+ */
+const SECTION_CURVES = [
+  [[0, 0], [0.3, 0], [0.4, -0.06]],
+  [[0.4, -0.06], [0.56, -0.28], [0.8, -0.3]],
+  [[0.8, -0.3], [0.98, -0.32], [1, -0.43]],
+  [[1, -0.43], [1, -0.53], [0.92, -0.6]],
+  [[0.92, -0.6], [0.72, -0.78], [0.68, -0.95]],
+  [[0.68, -0.95], [0.67, -1], [0.61, -1]],
+]
+const SECTION_STEPS = 6
+
+
+/**
+ * The rail section: see `SECTION_CURVES`.
  *
  * @param {number} width
  * @param {number} depth
@@ -201,19 +224,22 @@ export function stations(solved, spacing) {
  *   `down` is 0 at the rail's top and negative below it
  */
 export function railProfile(width, depth) {
-  const CROWN = 0.36
-  const BOTTOM = 0.64
-  const SHOULDER = 0.25
-  const UNDER = 0.19
   const half = width * HALF
-  const right = [
-    [half * CROWN, 0],
-    [half, -depth * SHOULDER],
-    [half, -depth * (1 - UNDER)],
-    [half * BOTTOM, -depth],
-  ]
-  const left = right.map(([side, down]) => [-side, down]).reverse()
-  return [...right, ...left]
+  // The top centre once; each curve then adds its points after its start.
+  const right = [[0, 0]]
+  for (const [[sx, sy], [cx, cy], [ex, ey]] of SECTION_CURVES) {
+    for (let step = 1; step <= SECTION_STEPS; step++) {
+      const t = step / SECTION_STEPS
+      const u = 1 - t
+      right.push([
+        ((u * u * sx) + (2 * u * t * cx) + (t * t * ex)) * half,
+        ((u * u * sy) + (2 * u * t * cy) + (t * t * ey)) * depth,
+      ])
+    }
+  }
+  // Bottom centre, then the left half mirrored back up to the top centre.
+  const left = right.slice(1).map(([side, down]) => [-side, down]).reverse()
+  return [...right, [0, -depth], ...left]
 }
 
 
@@ -260,10 +286,20 @@ export function sweepMesh(solved, profile, rings = 64) {
       triangles.push([a, c, b], [b, c, d])
     }
   }
-  // End caps as fans: the section is convex.
-  const last = (rings - 1) * sides
-  for (let side = 1; side < sides - 1; side++) {
-    triangles.push([0, side, side + 1], [last, last + side + 1, last + side])
+  // End caps as fans round a point in the middle of each end section: the
+  // section is hollowed at the cove, so a fan from one of its own corners
+  // would cross the outline, but all of it is visible from the middle.
+  for (const [first, isStart] of [[0, true], [(rings - 1) * sides, false]]) {
+    const ring = positions.slice(first, first + sides)
+    const top = ring[0]
+    const bottom = ring[sides * HALF]
+    const centre = positions.length
+    positions.push(top.map((value, axis) => (value + bottom[axis]) * HALF))
+    for (let side = 0; side < sides; side++) {
+      const a = first + side
+      const b = first + ((side + 1) % sides)
+      triangles.push(isStart ? [centre, a, b] : [centre, b, a])
+    }
   }
   return {positions, triangles}
 }

@@ -32,7 +32,7 @@ keeps it in step with the measurements; a link copied while it is on opens
 the same piece for someone else. By itself the page links to Share on the
 same measurements instead.
 
-The rail section is a placeholder until a real one is traced.
+The rail section is traced by eye from a photo of the old rail's end (crown, cove, rounded nose, under-bevel, flat bottom) and scales with Width and Depth. It is for looking at, not a cutting template.
 
 ## Limits
 

@@ -104,6 +104,37 @@ describe('apps/railing/wreathGeometry', () => {
     })
   })
 
+  describe('railProfile', () => {
+    const profile = railProfile(WIDTH, DEPTH)
+    const cross = ([ax, ay], [bx, by], [cx, cy]) => ((bx - ax) * (cy - ay)) - ((by - ay) * (cx - ax))
+
+    it('fills its width and depth, mirrored about the centre', () => {
+      const sides = profile.map(([side]) => side)
+      const downs = profile.map(([, down]) => down)
+      expect(Math.max(...sides)).toBeCloseTo(WIDTH / 2, CLOSE)
+      expect(Math.min(...sides)).toBeCloseTo(-WIDTH / 2, CLOSE)
+      expect(Math.max(...downs)).toBeCloseTo(0, CLOSE)
+      expect(Math.min(...downs)).toBeCloseTo(-DEPTH, CLOSE)
+      for (let i = 1; i < profile.length; i++) {
+        const mirror = profile[profile.length - i]
+        expect(profile[i][0]).toBeCloseTo(-mirror[0], CLOSE)
+        expect(profile[i][1]).toBeCloseTo(mirror[1], CLOSE)
+      }
+    })
+
+    it('is hollowed at the cove, and all visible from its middle', () => {
+      const count = profile.length
+      const turns = profile.map((point, i) => cross(profile[(i + count - 1) % count], point, profile[(i + 1) % count]))
+      // The outline goes clockwise, so a hollow is a turn the other way.
+      expect(turns.some((turn) => turn > 0)).toBe(true)
+      // What the end caps rely on: no edge is seen from behind.
+      const middle = [0, -DEPTH / 2]
+      for (let i = 0; i < count; i++) {
+        expect(cross(middle, profile[i], profile[(i + 1) % count])).toBeLessThan(0)
+      }
+    })
+  })
+
   describe('sweepMesh', () => {
     it('is a closed solid facing outward, about section area times length', () => {
       const solved = solveWreath(SITE)
@@ -122,7 +153,7 @@ describe('apps/railing/wreathGeometry', () => {
       }
       const volume = signedVolume(mesh)
       expect(volume).toBeGreaterThan(0)
-      // The placeholder section fills most of its width x depth box, and
+      // The section fills most of its width x depth box, and
       // the swept path is longer than its plan length.
       const boxVolume = WIDTH * DEPTH * solved.length
       const LOW = 0.6
