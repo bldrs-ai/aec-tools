@@ -37,3 +37,17 @@ export function limitInputs(input) {
   }
   return {input: result, limited}
 }
+
+
+/**
+ * The `along` to offer for the gentlest rise: the gentlest itself, or the
+ * most the app takes when that is further. Up to the gentlest, a longer
+ * `along` only eases the rise, so the limit is then the gentlest in range.
+ *
+ * @param {number} gentlest from wreathGeometry.js `gentlestAlong`
+ * @return {object} `{along, isLimited}`
+ */
+export function alongWithinLimits(gentlest) {
+  const max = LIMITS.along[1]
+  return {along: Math.min(gentlest, max), isLimited: gentlest > max}
+}

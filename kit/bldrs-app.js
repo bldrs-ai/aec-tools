@@ -185,10 +185,13 @@ export function liveModel(make, onStatus) {
     },
   })
   const onWanted = () => {
-    if (sync.isOn()) {
-      sync.sendNow()
-    } else {
+    if (!sync.isOn()) {
       sync.setOn(true)
+    } else if (sync.status() !== 'updating') {
+      // On a cold live link the state turns this on just before the host
+      // asks. The model already on its way is the answer: sent again, the
+      // viewer would load it twice. An edit since then has its own send.
+      sync.sendNow()
     }
   }
   modelWantedListeners.add(onWanted)
@@ -303,10 +306,14 @@ window.addEventListener('message', (event) => {
     return
   }
   // A reloaded host connects again; the newest port is the live one.
-  const isReconnect = port !== null
+  const oldPort = port
   port = event.ports[0]
   port.onmessage = onHostMessage
-  if (isReconnect) {
+  if (oldPort) {
+    // Closed first: a late reply on it names no request, so it would be
+    // taken for the answer to the next one.
+    oldPort.onmessage = null
+    oldPort.close()
     requests.reset()
   }
   if (unsentState !== null) {

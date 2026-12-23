@@ -23,7 +23,7 @@ import {
   toObj,
 } from './wreathGeometry'
 import {formatInputs, parseInputs} from './inputState'
-import {LIMITS, limitInputs} from './limits'
+import {alongWithinLimits, LIMITS, limitInputs} from './limits'
 import {liveModel, onState, setState} from '../../../kit/bldrs-app.js'
 
 
@@ -268,11 +268,24 @@ function solveForm() {
 }
 
 
+/**
+ * @param {object} input
+ * @return {string} what "Use it" will put in `along`
+ */
+function gentlestText(input) {
+  if (invalidReason({...input, along: 0})) {
+    return 'not known yet'
+  }
+  const {along, isLimited} = alongWithinLimits(gentlestAlong(input))
+  return isLimited ? `${frac(along)}, the limit` : frac(along)
+}
+
+
 /** Redraw everything from the form. */
 function render() {
   showLimits()
   const input = readInput()
-  gentlestValue.textContent = invalidReason({...input, along: 0}) ? 'not known yet' : frac(gentlestAlong(input))
+  gentlestValue.textContent = gentlestText(input)
   const result = solveForm()
   if (!result) {
     return
@@ -384,7 +397,8 @@ document.getElementById('gentlest').addEventListener('click', () => {
   const input = readInput()
   if (!invalidReason({...input, along: 0})) {
     const TENTHS = 100
-    form.elements.along.value = Math.ceil(gentlestAlong(input) * TENTHS) / TENTHS
+    // Rounded up to hundredths, then held to the limit.
+    form.elements.along.value = alongWithinLimits(Math.ceil(gentlestAlong(input) * TENTHS) / TENTHS).along
     onEdit()
     commitLimits()
   }

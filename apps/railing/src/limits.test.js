@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'bun:test'
 import {parseInputs} from './inputState'
-import {LIMITS, limitInputs} from './limits'
+import {alongWithinLimits, LIMITS, limitInputs} from './limits'
 import {MAX_STATIONS, solveWreath, stations} from './wreathGeometry'
 
 
@@ -36,6 +36,15 @@ describe('limitInputs', () => {
       expect(performance.now() - start).toBeLessThan(MAX_MS)
     })
   }
+})
+
+
+describe('alongWithinLimits', () => {
+  test('offers the gentlest along, or the limit where that is further', () => {
+    expect(alongWithinLimits(12.44)).toEqual({along: 12.44, isLimited: false})
+    expect(alongWithinLimits(LIMITS.along[1])).toEqual({along: 240, isLimited: false})
+    expect(alongWithinLimits(8629.8)).toEqual({along: 240, isLimited: true})
+  })
 })
 
 

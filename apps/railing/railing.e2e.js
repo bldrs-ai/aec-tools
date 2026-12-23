@@ -49,6 +49,17 @@ test('offers the gentlest along and takes it', async ({page}) => {
   await expect(page.locator('input[name="along"]')).toHaveValue('12.44')
 })
 
+test('where the gentlest along is past the limit, offers and takes the limit', async ({page}) => {
+  // A nearly flat stair and a whole storey to climb.
+  await page.locator('input[name="rise"]').fill('1')
+  await page.locator('input[name="run"]').fill('36')
+  await page.locator('input[name="up"]').fill('120')
+  await expect(page.locator('#gentlest-value')).toHaveText('240", the limit')
+  await page.getByRole('button', {name: 'Use it'}).click()
+  await expect(page.locator('input[name="along"]')).toHaveValue('240')
+  await expect(page.locator('#limited')).toBeHidden()
+})
+
 // The page is its own parent here, so the test can stand in for Share: it
 // posts 'init' with one end of a MessageChannel, as Share's Apps drawer
 // does, and keeps the other end.
@@ -168,6 +179,15 @@ test('the host asking for the piece turns the switch on', async ({page}) => {
   await expect(app.getByRole('switch', {name: 'Live in viewer'})).toBeChecked()
   await expect.poll(() => modelCount(page)).toBe(1)
   await expect.poll(() => lastState(page)).toContain('live=1')
+})
+
+test('a cold live link, with the host also asking, sends the piece once', async ({page}) => {
+  // Share's order when a live link is opened: the state, then the asking.
+  const app = await frameApp(page, [{action: 'state', response: {state: 'up=12_live=1'}}, {action: 'modelWanted', response: {}}])
+  await expect.poll(() => modelCount(page)).toBe(1)
+  await page.evaluate(() => window.answer())
+  await expect(app.locator('#status')).toHaveText('Live: the viewer shows this piece.')
+  expect(await modelCount(page)).toBe(1)
 })
 
 test('says why the viewer did not show the piece, and keeps it out while the inputs do not solve', async ({page}) => {
