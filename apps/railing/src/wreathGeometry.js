@@ -196,8 +196,8 @@ export function stations(solved, spacing) {
  * deep). Each curve is a quadratic `[start, control, end]`, with `side` as a
  * fraction of the half width and `down` as a fraction of the depth, so the
  * shape scales with the Width and Depth inputs. Top to bottom:
- *   crown    the raised centre, slightly domed
- *   cove     the hollow a hand's fingers sit in, falling to the shoulder
+ *   crown    the raised centre: narrow, and falling away at once
+ *   cove     a long shallow hollow down to the shoulder
  *   nose     the rounded edge, widest about 0.4 of the way down
  *   under    the under-bevel back in
  *   heel     a small round into the flat bottom the spindles go into
@@ -205,8 +205,8 @@ export function stations(solved, spacing) {
  * in `sweepMesh` rely on. A traced guess, not a template for cutting.
  */
 const SECTION_CURVES = [
-  [[0, 0], [0.3, 0], [0.4, -0.06]],
-  [[0.4, -0.06], [0.56, -0.28], [0.8, -0.3]],
+  [[0, 0], [0.16, 0], [0.28, -0.06]],
+  [[0.28, -0.06], [0.5, -0.17], [0.8, -0.3]],
   [[0.8, -0.3], [0.98, -0.32], [1, -0.43]],
   [[1, -0.43], [1, -0.53], [0.92, -0.6]],
   [[0.92, -0.6], [0.72, -0.78], [0.68, -0.95]],
