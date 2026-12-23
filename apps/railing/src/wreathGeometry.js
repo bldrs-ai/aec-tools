@@ -42,6 +42,9 @@ const CUBIC_CURVE_WEIGHT = 2
 const SLOPE_END_WEIGHT = 6
 const MM_PER_INCH = 25.4
 const OBJ_DIGITS = 3
+// The most rows a station table holds. Each is a mark made by hand on a
+// template, so a couple of hundred is already past use.
+export const MAX_STATIONS = 200
 
 
 /**
@@ -159,9 +162,20 @@ export function solveWreath(input) {
 
 
 /**
+ * @param {number} length of the path
+ * @param {number} spacing asked for
+ * @return {number} `spacing`, or the closest that keeps to MAX_STATIONS points
+ */
+export function stationSpacing(length, spacing) {
+  return Math.max(spacing, length / (MAX_STATIONS - 1))
+}
+
+
+/**
  * Points along the centreline at a fixed spacing, plus the far end. Used as
  * the station table, and with `spacing` set to a link's length it is where
- * each joint of a segmented template lands.
+ * each joint of a segmented template lands. A spacing that would make more
+ * than MAX_STATIONS points is widened to make that many (`stationSpacing`).
  *
  * @param {object} solved from `solveWreath`
  * @param {number} spacing > 0
@@ -171,10 +185,12 @@ export function stations(solved, spacing) {
   if (!(spacing > 0)) {
     throw new Error('Station spacing must be more than zero.')
   }
-  const marks = []
-  for (let s = 0; s < solved.length - SLOPE_EPSILON; s += spacing) {
-    marks.push(s)
+  if (!Number.isFinite(solved.length)) {
+    throw new Error('The path needs a finite length.')
   }
+  const step = stationSpacing(solved.length, spacing)
+  const count = Math.min(Math.ceil((solved.length - SLOPE_EPSILON) / step), MAX_STATIONS - 1)
+  const marks = Array.from({length: count}, (_, index) => index * step)
   marks.push(solved.length)
   return marks.map((s) => {
     const {x, y, z, heading, slope} = solved.at(s)

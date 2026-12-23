@@ -65,14 +65,28 @@ window.addEventListener('message', (event) => {
 })
 ```
 
-Share sends the port only to the origin in its own registry entry for the
-app, so a page served from somewhere else never receives it.
+Share posts the port to the origin of the app's URL in its own registry, so
+a page from another origin never receives it. An origin is not one app: every
+Pages site under `bldrs-ai.github.io`, this repository's previews and every
+other bldrs-ai repository's included, shares it. So a message on the port is
+from a page of that origin in the app's frame, not necessarily from the app.
+Share's grants belong to the registry entry, named by the app's URL, but it
+checks only the origin: another page of it that the frame moves to is handed
+a port with the same grants.
 
 ### Messages
 
 Every reply is `{action, response}`, where `action` repeats the request's
-name. Replies carry no request id, so the kit answers requests of one kind
-in the order they were sent.
+name. The kit puts a `requestId` on each request that is an object, and
+matches a reply by it when the reply echoes it, as `{action, response,
+requestId}`. Share does not echo it yet, its live host
+([Share#2667](https://github.com/bldrs-ai/Share/pull/2667)) included. So the
+kit matches replies by order: reads are answered in the order they were
+sent, and Share is given one `openModel` at a time, until it echoes the id.
+A call made while one is loading waits, and is told `'superseded'` if a newer call takes
+its place. A call with no reply after two minutes is told
+`'no reply from the viewer'`. Reads stay bare strings, which is what Share
+matches, so they carry no id.
 
 | The app sends | Share replies with `response` | Kit function | Needs |
 |---|---|---|---|
@@ -91,7 +105,7 @@ Share also sends one message without being asked:
 | `{action: 'theme', response: {mode}}` | Right after connecting, and again each time Share's theme changes. |
 | `{action: 'capabilities', response: {liveModel}}` | Right after connecting, before `state`: what this Share can do beyond the first bridge. An older Share sends none, and the kit then refuses a live model with a reason instead of sending it. |
 | `{action: 'state', response: {state}}` | Right after connecting: the text the app last set, `''` for none. |
-| `{action: 'modelWanted', response: {}}` | After `state`, when the page was opened on the app's model address and has no model: make it and send it. |
+| `{action: 'modelWanted', response: {}}` | When Share is loading the app's model address and has no model from the app: make it and send it. On a page opened there it comes after `state`. Only to an app with `openModel`. |
 
 `openModel` opens the text as a model in place of the open one, the way a
 dropped file opens. `type` is `'obj'`, the only type accepted today; `name`
@@ -103,8 +117,9 @@ a few fixed strings (`'not permitted'`, `'unsupported model'`,
 ### A live model
 
 For an app whose model follows its inputs, use `liveModel` in place of
-`openModel`. While it is on, the viewer shows what the app makes and
-follows each change:
+`openModel`. Share supports it since
+[Share#2667](https://github.com/bldrs-ai/Share/pull/2667). While it is on,
+the viewer shows what the app makes and follows each change:
 
 ```js
 import {liveModel} from '../../kit/bldrs-app.js'
@@ -124,8 +139,11 @@ form.addEventListener('input', () => live.changed())
   `/share/v/app/<id>/<name>` with the app open beside it, and stores
   nothing: whoever opens that link gets the app, which makes the model
   again from the state in the link. So the model must depend only on that
-  state. Share asks for it with `modelWanted`; the kit turns the live model
-  on for you and `onStatus` hears `'updating'`.
+  state. `<id>` is the `id` of the app's entry in Share's registry, and
+  `name` may hold only letters, digits, `.`, `_` and `-`. Share asks for the
+  model with `modelWanted`, and gives up after 30 seconds; the kit turns
+  the live model on for you and `onStatus` hears `'updating'`. A link whose
+  state also turns it on still sends one model, not two.
 - **One transfer at a time, the newest winning.** `changed()` gathers quick
   edits, and a change made while a model is on its way waits and replaces
   any before it. A change is not a history step in Share.

@@ -49,6 +49,17 @@ test('offers the gentlest along and takes it', async ({page}) => {
   await expect(page.locator('input[name="along"]')).toHaveValue('12.44')
 })
 
+test('where the gentlest along is past the limit, offers and takes the limit', async ({page}) => {
+  // A nearly flat stair and a whole storey to climb.
+  await page.locator('input[name="rise"]').fill('1')
+  await page.locator('input[name="run"]').fill('36')
+  await page.locator('input[name="up"]').fill('120')
+  await expect(page.locator('#gentlest-value')).toHaveText('240", the limit')
+  await page.getByRole('button', {name: 'Use it'}).click()
+  await expect(page.locator('input[name="along"]')).toHaveValue('240')
+  await expect(page.locator('#limited')).toBeHidden()
+})
+
 // The page is its own parent here, so the test can stand in for Share: it
 // posts 'init' with one end of a MessageChannel, as Share's Apps drawer
 // does, and keeps the other end.
@@ -97,7 +108,7 @@ const frameApp = async (page, firstMessages = [], {isOldHost = false} = {}) => {
     const channel = new MessageChannel()
     window.hostGot = []
     window.models = () => window.hostGot.filter((m) => m?.action === 'openModel')
-    window.answer = (response = {ok: true}) => channel.port1.postMessage({action: 'openModel', response})
+    window.answer = (response = {ok: true}, requestId) => channel.port1.postMessage({action: 'openModel', response, requestId})
     channel.port1.onmessage = (event) => window.hostGot.push(event.data)
     document.getElementById('app').contentWindow.postMessage('init', '*', [channel.port2])
     if (!isOldHost) {
@@ -170,6 +181,15 @@ test('the host asking for the piece turns the switch on', async ({page}) => {
   await expect.poll(() => lastState(page)).toContain('live=1')
 })
 
+test('a cold live link, with the host also asking, sends the piece once', async ({page}) => {
+  // Share's order when a live link is opened: the state, then the asking.
+  const app = await frameApp(page, [{action: 'state', response: {state: 'up=12_live=1'}}, {action: 'modelWanted', response: {}}])
+  await expect.poll(() => modelCount(page)).toBe(1)
+  await page.evaluate(() => window.answer())
+  await expect(app.locator('#status')).toHaveText('Live: the viewer shows this piece.')
+  expect(await modelCount(page)).toBe(1)
+})
+
 test('says why the viewer did not show the piece, and keeps it out while the inputs do not solve', async ({page}) => {
   const app = await frameApp(page, [{action: 'state', response: {state: ''}}])
   await app.getByRole('switch', {name: 'Live in viewer'}).check()
@@ -189,6 +209,77 @@ test('a Share from before live models is sent nothing, and the app says why', as
   await app.getByRole('switch', {name: 'Live in viewer'}).check()
   await expect(app.locator('#status')).toHaveText('Could not show it: this version of Bldrs Share cannot follow an app live')
   expect(await modelCount(page)).toBe(0)
+})
+
+test('with the switch on, rapid edits put one model at a time with the host', async ({page}) => {
+  await page.clock.install()
+  const app = await frameApp(page, [{action: 'state', response: {state: ''}}])
+  const live = app.getByRole('switch', {name: 'Live in viewer'})
+  const up = app.locator('input[name="up"]')
+  const status = app.locator('#status')
+  await live.check()
+  await expect.poll(() => modelCount(page)).toBe(1)
+
+  // Edits, and the switch off and on again, while that one is with the host.
+  for (const value of ['10', '11', '12']) {
+    await up.fill(value)
+    await page.clock.runFor(200)
+  }
+  await live.uncheck()
+  await live.check()
+  // A reply that names another request is not this one's.
+  await page.evaluate(() => window.answer({ok: false, error: 'stale'}, 'other'))
+  await page.clock.runFor(200)
+  expect(await modelCount(page)).toBe(1)
+  await expect(status).toHaveText('Updating the viewer…')
+
+  // Its own reply, echoing the id: the newest piece follows, and only that one.
+  await page.evaluate(() => window.answer({ok: true}, window.models()[0].requestId))
+  await expect.poll(() => modelCount(page)).toBe(2)
+  const [first, second] = await page.evaluate(() => window.models())
+  expect(second.requestId).not.toBe(first.requestId)
+  expect(second.text).not.toBe(first.text)
+
+  // A host that never replies is reported, and is given nothing further.
+  await page.clock.fastForward('02:01')
+  await expect(status).toHaveText('Could not show it: no reply from the viewer')
+  await up.fill('13')
+  await page.clock.runFor(200)
+  expect(await modelCount(page)).toBe(2)
+  // Its late reply frees it for the newest piece.
+  await page.evaluate(() => window.answer())
+  await expect.poll(() => modelCount(page)).toBe(3)
+  await page.evaluate(() => window.answer())
+  await expect(status).toHaveText('Live: the viewer shows this piece.')
+})
+
+test('a live link asking for too much is limited before any model is made', async ({page}) => {
+  const app = await frameApp(page, [{action: 'state', response: {state: 'up=5000_spacing=1e-9_live=1'}}])
+  await expect.poll(() => modelCount(page)).toBe(1)
+  await expect(app.locator('#limited')).toContainText('Up is limited to')
+  await expect(app.locator('input[name="up"]')).toHaveValue('120')
+  await expect.poll(() => lastState(page)).toContain('up=120')
+  await expect.poll(() => lastState(page)).toContain('spacing=0.25')
+})
+
+test('limits what a link or a field asks for, and says so', async ({page}) => {
+  await page.goto('about:blank')
+  await page.goto('/railing/#spacing%3D1e-9_along%3D1e12')
+  const note = page.locator('#limited')
+  await expect(note).toContainText('Along is limited to 0–240"')
+  await expect(note).toContainText('spacing is limited to 0.25–120"')
+  await expect(note).toContainText('200 rows')
+  await expect(page.locator('input[name="along"]')).toHaveValue('240')
+  // The heading row and 200 stations.
+  await expect(page.locator('#stations tr')).toHaveCount(201)
+
+  await page.locator('input[name="spacing"]').fill('4')
+  await expect(note).toBeHidden()
+  await page.locator('input[name="up"]').fill('5000')
+  await expect(note).toContainText('Up is limited to')
+  await page.locator('input[name="up"]').blur()
+  await expect(page.locator('input[name="up"]')).toHaveValue('120')
+  await expect(page).toHaveURL(/up%3D120/)
 })
 
 // Runs in both projects; the phone is the one it guards. Pitch and Heading

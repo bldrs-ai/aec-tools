@@ -139,6 +139,10 @@ button.primary { border: 0; background: var(--accent); color: var(--on-accent); 
 button.primary:hover { background: var(--accent-dark); }
 button.outlined { border: 1px solid var(--hairline-strong); background: transparent; color: var(--accent-ink); }
 button.outlined:hover { background: var(--hairline); }
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 button.link {
   padding: 0;
   border: 0;

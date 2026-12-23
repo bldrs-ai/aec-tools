@@ -16,11 +16,14 @@ import {
   invalidReason,
   railProfile,
   solveWreath,
+  MAX_STATIONS,
+  stationSpacing,
   stations,
   sweepMesh,
   toObj,
 } from './wreathGeometry'
 import {formatInputs, parseInputs} from './inputState'
+import {alongWithinLimits, LIMITS, limitInputs} from './limits'
 import {liveModel, onState, setState} from '../../../kit/bldrs-app.js'
 
 
@@ -49,6 +52,7 @@ const form = document.getElementById('inputs')
 const problem = document.getElementById('problem')
 const results = document.getElementById('results')
 const status = document.getElementById('status')
+const note = document.getElementById('limited')
 const gentlestValue = document.getElementById('gentlest-value')
 const liveSwitch = document.getElementById('live')
 const openInShare = document.getElementById('open-share')
@@ -75,13 +79,45 @@ function frac(inches) {
 }
 
 
-/** @return {object} the form's values as numbers */
-function readInput() {
+/** @return {object} the form's values as numbers, as typed */
+function readForm() {
   const input = {}
   for (const name of Object.keys(DEFAULTS)) {
     input[name] = form.elements[name].valueAsNumber
   }
   return input
+}
+
+
+/** @return {object} the form's values brought into range (limits.js); all the app works from */
+function readInput() {
+  return limitInputs(readForm()).input
+}
+
+
+/** Put into the fields the values the app is using for them. */
+function commitLimits() {
+  const {input, limited} = limitInputs(readForm())
+  for (const name of limited) {
+    form.elements[name].value = input[name]
+  }
+}
+
+
+/** Say which values are not being used as written, if any. */
+function showLimits() {
+  const {input, limited} = limitInputs(readForm())
+  const notes = limited.map((name) => `${name} is limited to ${LIMITS[name][0]}–${LIMITS[name][1]}", using ${input[name]}"`)
+  if (!reasonFor(input)) {
+    const {length} = solveWreath(input)
+    const spacing = stationSpacing(length, input.spacing)
+    if (spacing > input.spacing) {
+      notes.push(`stations are every ${frac(spacing)}, to keep the table to ${MAX_STATIONS} rows`)
+    }
+  }
+  const text = notes.join('; ')
+  note.textContent = text && `${text[0].toUpperCase()}${text.substring(1)}.`
+  note.hidden = !text
 }
 
 
@@ -232,10 +268,24 @@ function solveForm() {
 }
 
 
+/**
+ * @param {object} input
+ * @return {string} what "Use it" will put in `along`
+ */
+function gentlestText(input) {
+  if (invalidReason({...input, along: 0})) {
+    return 'not known yet'
+  }
+  const {along, isLimited} = alongWithinLimits(gentlestAlong(input))
+  return isLimited ? `${frac(along)}, the limit` : frac(along)
+}
+
+
 /** Redraw everything from the form. */
 function render() {
+  showLimits()
   const input = readInput()
-  gentlestValue.textContent = invalidReason({...input, along: 0}) ? 'not known yet' : frac(gentlestAlong(input))
+  gentlestValue.textContent = gentlestText(input)
   const result = solveForm()
   if (!result) {
     return
@@ -317,6 +367,9 @@ const live = liveModel(makeModel, (state, error) => {
 document.getElementById('live-row').hidden = !isFramed
 openInShare.hidden = isFramed
 fillForm(DEFAULTS)
+// Before onState, which may run at once: a render after it would drop the
+// note about what a link asked for.
+render()
 // The state a link carried (kit/bldrs-app.js#onState): Share's link to this
 // app, or this page's own hash when it is opened by itself. A link made
 // with the viewer following shows the piece at once.
@@ -324,12 +377,16 @@ onState((state) => {
   const names = Object.keys(DEFAULTS)
   fillForm(parseInputs(state, names))
   render()
+  // After render, so the note says what the link asked for.
+  commitLimits()
   if (isFramed && parseInputs(state, [LIVE])[LIVE] === 1) {
     live.setOn(true)
   }
   updateShareLink()
 })
 form.addEventListener('input', onEdit)
+// Once a field is done with, not while it is typed in: "0.5" starts with "0".
+form.addEventListener('change', commitLimits)
 form.addEventListener('submit', (event) => event.preventDefault())
 liveSwitch.addEventListener('change', () => {
   live.setOn(liveSwitch.checked)
@@ -340,8 +397,10 @@ document.getElementById('gentlest').addEventListener('click', () => {
   const input = readInput()
   if (!invalidReason({...input, along: 0})) {
     const TENTHS = 100
-    form.elements.along.value = Math.ceil(gentlestAlong(input) * TENTHS) / TENTHS
+    // Rounded up to hundredths, then held to the limit.
+    form.elements.along.value = alongWithinLimits(Math.ceil(gentlestAlong(input) * TENTHS) / TENTHS).along
     onEdit()
+    commitLimits()
   }
 })
 
@@ -357,6 +416,5 @@ document.getElementById('download').addEventListener('click', () => {
   URL.revokeObjectURL(link.href)
 })
 
-render()
 // Not reported: until an edit, the link keeps whatever state it came with.
 updateShareLink()

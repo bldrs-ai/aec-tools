@@ -29,8 +29,9 @@ bun run test-e2e   # browser tests, desktop and phone sizes
 
 ## Publishing
 
-`.github/workflows/pages.yml` builds `dist/` and pushes it to the root of
-the `gh-pages` branch on every push to `main`. Pages has to be turned on
+`.github/workflows/pages.yml` runs the unit and browser tests on every push
+to `main`, and when they pass builds `dist/` and pushes it to the root of
+the `gh-pages` branch. Pages has to be turned on
 once in the repository's settings: "Deploy from a branch", `gh-pages`,
 `/ (root)`. The branch appears after the first run of either workflow.
 

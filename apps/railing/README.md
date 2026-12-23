@@ -37,6 +37,10 @@ The rail section is a placeholder until a real one is traced.
 ## Limits
 
 - Half turns only.
+- Inputs are held to the ranges in `src/limits.js` (turns up to 120", along
+  up to 240", station spacing from 1/4"), and the station table to 200 rows:
+  a link carries the inputs, and an unbounded one would freeze the page. The
+  app says when it has changed a value.
 - A mesh, not an exact solid. `cad/` holds the Python scripts
   (CadQuery) that write a STEP file of the same curve for a CNC shop, and an
   earlier whole-stair cut list. They are not part of the app.

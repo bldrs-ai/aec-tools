@@ -10,6 +10,7 @@
  * ever asks, and the host decides what an app is allowed to do.
  */
 import {makeLiveSync} from './liveSync.js'
+import {makeRequests} from './requests.js'
 import {isThemeMode, resolveTheme} from './theme.js'
 
 
@@ -25,9 +26,8 @@ let resolveHost
 const hostReady = new Promise((resolve) => {
   resolveHost = resolve
 })
-// Replies carry the request's action and nothing else to match on, so each
-// action's requests are answered in the order they were sent.
-const waiting = new Map()
+// Which request each reply answers (kit/requests.js).
+const requests = makeRequests({post: (message) => port.postMessage(message)})
 const themeListeners = new Set()
 const stateListeners = new Set()
 // The state to start from: the host's, or this page's own hash when it runs
@@ -110,7 +110,8 @@ export function whenHosted() {
 
 
 /**
- * Ask the host for something and wait for its reply.
+ * Ask the host for something and wait for its reply. Only one `openModel`
+ * is with the host at a time (kit/requests.js).
  *
  * @param {string|object} message a message name ('getLoadedFile') or `{action, ...}`
  * @return {Promise<*>} the reply's `response`; rejects when there is no host
@@ -119,14 +120,7 @@ export function request(message) {
   if (!port) {
     return Promise.reject(new Error('No host: this page is not running inside Bldrs Share.'))
   }
-  const action = typeof message === 'string' ? message : message.action
-  return new Promise((resolve) => {
-    if (!waiting.has(action)) {
-      waiting.set(action, [])
-    }
-    waiting.get(action).push(resolve)
-    port.postMessage(message)
-  })
+  return requests.request(message)
 }
 
 
@@ -150,7 +144,9 @@ export function getSelectedElements() {
  * @param {string} model.name a file name ending in `.<type>`
  * @param {string} model.type 'obj'
  * @param {string} model.text the file's text
- * @return {Promise<object>} `{ok: true}` once the viewer shows it, else `{ok: false, error}`
+ * @return {Promise<object>} `{ok: true}` once the viewer shows it, else `{ok: false, error}`;
+ *   a call made while another is loading waits for it, and is told
+ *   'superseded' if a newer call takes its place before it is sent
  */
 export function openModel({name, type, text}) {
   return request({action: 'openModel', name, type, text})
@@ -189,10 +185,13 @@ export function liveModel(make, onStatus) {
     },
   })
   const onWanted = () => {
-    if (sync.isOn()) {
-      sync.sendNow()
-    } else {
+    if (!sync.isOn()) {
       sync.setOn(true)
+    } else if (sync.status() !== 'updating') {
+      // On a cold live link the state turns this on just before the host
+      // asks. The model already on its way is the answer: sent again, the
+      // viewer would load it twice. An edit since then has its own send.
+      sync.sendNow()
     }
   }
   modelWantedListeners.add(onWanted)
@@ -298,7 +297,7 @@ function onHostMessage({data}) {
     }
     return
   }
-  waiting.get(action)?.shift()?.(data.response)
+  requests.receive(data)
 }
 
 
@@ -307,8 +306,16 @@ window.addEventListener('message', (event) => {
     return
   }
   // A reloaded host connects again; the newest port is the live one.
+  const oldPort = port
   port = event.ports[0]
   port.onmessage = onHostMessage
+  if (oldPort) {
+    // Closed first: a late reply on it names no request, so it would be
+    // taken for the answer to the next one.
+    oldPort.onmessage = null
+    oldPort.close()
+    requests.reset()
+  }
   if (unsentState !== null) {
     port.postMessage({action: 'setState', state: unsentState})
     unsentState = null
